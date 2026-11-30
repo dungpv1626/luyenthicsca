@@ -110,7 +110,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <ul className="grid gap-1 text-sm sm:grid-cols-2">
               {Object.entries(x.options).map(([k, o]) => <li key={k} className={k === x.correct_answer ? "font-semibold text-success" : "text-slate-600"}>{k}. <Rich text={o} />{k === x.correct_answer && " ✓"}</li>)}
             </ul>
-            {x.explanation && <details className="text-xs text-slate-600"><summary className="cursor-pointer font-semibold text-brand-text">Lời giải</summary><div className="mt-1"><Rich text={x.explanation} /></div></details>}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              {x.explanation && <details className="text-slate-600"><summary className="cursor-pointer font-semibold text-brand-text">Lời giải</summary><div className="mt-1"><Rich text={x.explanation} /></div></details>}
+              <Link href={`/admin/questions/${x.id}?back=${encodeURIComponent(back)}`} className="font-semibold text-brand-text hover:underline">Sửa câu này (đáp án, phương án, lời giải)</Link>
+            </div>
             {x.status === "rejected" ? (
               <form action={restoreVariantAction.bind(null, key, x.id)}>
                 <input type="hidden" name="back" value={back} />

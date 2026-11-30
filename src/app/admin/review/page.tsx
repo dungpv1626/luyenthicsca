@@ -132,14 +132,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <p className="hidden text-sm text-slate-600 lg:block">Đáp án soạn: <b className="text-success">{q.correct_answer}</b>. Kiểm tra cả 3 ngôn ngữ có tương đương và đúng khoa học không.</p>
         {need_note && <p className="mb-2 rounded-lg bg-danger-bg p-2 text-sm text-danger">Cần nhập lý do khi loại câu.</p>}
         <form action={reviewQuestionAction.bind(null, q.id, here)} className="space-y-2">
+          <fieldset className="rounded-xl border border-slate-200 p-2">
+            <legend className="px-1 text-xs font-semibold text-slate-600">Đáp án đúng <span className="font-normal text-muted">(chọn lại nếu đáp án soạn sai, rồi bấm {live ? "Xác nhận đúng" : "Duyệt"})</span></legend>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(["A", "B", "C", "D"] as const).map((k) => (
+                <label key={k} className="cursor-pointer">
+                  <input type="radio" name="correct" value={k} defaultChecked={k === q.correct_answer} className="peer sr-only" />
+                  <span className="flex min-h-[2.5rem] items-center justify-center rounded-lg border border-slate-200 text-sm font-bold peer-checked:border-emerald-500 peer-checked:bg-success-bg peer-checked:text-success peer-focus-visible:ring-2 peer-focus-visible:ring-brand">{k}{k === q.correct_answer && <span className="ml-1 text-[10px] font-medium text-muted">soạn</span>}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <textarea name="note" rows={2} placeholder="Ghi chú / lý do loại (bắt buộc khi loại)" aria-label="Ghi chú hoặc lý do loại" className="input" />
           <div className="grid grid-cols-2 gap-2">
             <button name="decision" value="approve" disabled={!canApprove || notMyQ} className="btn min-h-[2.75rem] disabled:opacity-40">{live ? "Xác nhận đúng" : "Duyệt"} <kbd className="ml-1 hidden rounded bg-white/25 px-1.5 text-xs lg:inline">A</kbd></button>
             <button name="decision" value="reject" disabled={notMyQ} className="btn-outline min-h-[2.75rem] !border-red-300 !text-danger">{live ? "Loại (tắt ngay)" : "Loại"} <kbd className="ml-1 hidden rounded bg-danger-bg px-1.5 text-xs lg:inline">R</kbd></button>
           </div>
         </form>
-        <div className="mt-1 flex justify-between text-sm lg:mt-0"><Link href={editHref} className="inline-flex min-h-[2.5rem] items-center font-semibold text-brand-text hover:underline">Sửa <kbd className="ml-1 hidden rounded bg-slate-100 px-1.5 text-xs lg:inline">E</kbd></Link><Link href={skipHref} className="inline-flex min-h-[2.5rem] items-center text-muted hover:underline">{lot ? "Tạm dừng" : "Bỏ qua"} <kbd className="ml-1 hidden rounded bg-slate-100 px-1.5 text-xs lg:inline">S</kbd></Link></div>
-        <p className="hidden border-t border-slate-100 pt-2 text-xs text-muted lg:block">Phím tắt: A duyệt · R loại (gõ lý do trước, hoặc R để vào ô lý do) · S {lot ? "tạm dừng" : "bỏ qua"} · E sửa. Lô {q.batch_id ?? "—"} · nguồn: {q.origin}</p>
+        <div className="mt-1 flex justify-between text-sm lg:mt-0"><Link href={editHref} className="inline-flex min-h-[2.5rem] items-center font-semibold text-brand-text hover:underline">Sửa đề, phương án, lời giải <kbd className="ml-1 hidden rounded bg-slate-100 px-1.5 text-xs lg:inline">E</kbd></Link><Link href={skipHref} className="inline-flex min-h-[2.5rem] items-center text-muted hover:underline">{lot ? "Tạm dừng" : "Bỏ qua"} <kbd className="ml-1 hidden rounded bg-slate-100 px-1.5 text-xs lg:inline">S</kbd></Link></div>
+        <p className="hidden border-t border-slate-100 pt-2 text-xs text-muted lg:block">Phím tắt: A duyệt · R loại (gõ lý do trước, hoặc R để vào ô lý do) · 1–4 chọn đáp án đúng · S {lot ? "tạm dừng" : "bỏ qua"} · E sửa. Lô {q.batch_id ?? "—"} · nguồn: {q.origin}</p>
       </aside>
       <ReviewHotkeys skipHref={skipHref} editHref={editHref} canApprove={canApprove && !notMyQ} />
     </div>

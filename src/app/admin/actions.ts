@@ -196,7 +196,13 @@ export async function reviewQuestionAction(id: string, next: string, fd: FormDat
   if (decision === "approve" && canApprove) {
     // xác nhận: câu chờ duyệt → công bố; câu đang hiển thị (tự công bố, hoặc đã xác nhận nhưng bị báo lỗi lại) → ghi nhận giáo viên đã xem.
     // reviewed_at mới làm các lượt báo lỗi trước đó được coi là đã xử lý.
-    await db.from("questions").update({ status: "approved", auto_published: false, confirmed_by_sample: false, reviewer: me.id, review_note: note || null, reviewed_at: now }).eq("id", id).in("status", ["review", "approved"]);
+    // Giáo viên có thể chọn lại đáp án đúng ngay khi duyệt (ô "correct"); ghi lại thay đổi trong ghi chú duyệt.
+    const pickedRaw = fd.get("correct");
+    const picked = typeof pickedRaw === "string" && ["A", "B", "C", "D"].includes(pickedRaw) ? pickedRaw : null;
+    const { data: cur } = picked ? await db.from("questions").select("correct_answer").eq("id", id).single() : { data: null };
+    const changed = !!picked && !!cur && cur.correct_answer !== picked;
+    const reviewNote = [changed ? `Giáo viên đổi đáp án đúng ${cur!.correct_answer} → ${picked}` : "", note].filter(Boolean).join(". ") || null;
+    await db.from("questions").update({ status: "approved", auto_published: false, confirmed_by_sample: false, reviewer: me.id, review_note: reviewNote, reviewed_at: now, ...(changed ? { correct_answer: picked } : {}) }).eq("id", id).in("status", ["review", "approved"]);
   } else if (decision === "reject") {
     if (!note) redirect(`${next}${next.includes("?") ? "&" : "?"}need_note=1`);
     // loại / tắt câu hỏi (kể cả câu đang công bố): học sinh sẽ không thấy nữa

@@ -64,6 +64,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <div>
         <h1 className="text-2xl font-bold">Khuôn câu hỏi tham số</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">Đáp án của mỗi khuôn được <b>tính bằng mã</b> nên công thức luôn đúng; lỗi thường nằm ở <b>đề bài, lời giải và các tham số rơi vào giá trị lạ</b>. Chọn một chuyên đề, xem mẫu của từng khuôn, mở <b>“Xem tất cả biến thể”</b> để soi các câu đáng ngờ. Duyệt khuôn = xác nhận toàn bộ biến thể; loại khuôn = gỡ toàn bộ biến thể.</p>
+        <p className="mt-2 max-w-3xl rounded-xl bg-warning-bg p-3 text-sm text-amber-900"><b>Thấy đáp án sai?</b> Hai câu mẫu dưới mỗi khuôn do máy tạo để minh họa nên không sửa trực tiếp. Sai ở <b>một vài câu</b>: mở <b>Xem tất cả biến thể</b>, bấm <b>Sửa câu này</b> (đổi đáp án đúng, phương án, lời giải) hoặc <b>Gỡ biến thể</b>. Sai ở <b>mọi câu</b> (lỗi công thức của khuôn): bấm <b>Loại khuôn</b> và ghi rõ chỗ sai để người viết khuôn sửa.</p>
       </div>
       {ok && <p className="rounded-xl bg-success-bg p-3 text-sm text-emerald-800">Đã ghi nhận quyết định.</p>}
       {error && <p className="rounded-xl bg-warning-bg p-3 text-sm text-amber-900">{error}</p>}
