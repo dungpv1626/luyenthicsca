@@ -6,14 +6,14 @@ import { Icon } from "./Icon";
 
 /**
  * Học viên đã đăng nhập: "Tổng quan" đứng đầu làm điểm xuất phát (cho biết hôm nay làm gì), tiếp theo là vòng học
- * Thi thử → Luyện tập → Lộ trình; Hồ sơ năng lực nằm trong menu tài khoản; nội dung đọc thêm gom vào "Khám phá".
+ * Thi thử → Luyện tập. Lộ trình hôm nay nằm ngay trong Tổng quan (lịch cả tuần ở /lo-trinh, vào từ Tổng quan và menu tài khoản);
+ * Hồ sơ năng lực nằm trong menu tài khoản; nội dung đọc thêm gom vào "Khám phá".
  * Gia sư AI không nằm trên menu mà là thẻ nổi ở mép phải (TutorDock), mở được ở mọi trang.
  */
 const STUDENT_NAV = [
   ["/dashboard", "Tổng quan"],
   ["/thi-thu", "Thi thử"],
   ["/luyen-tap", "Luyện tập"],
-  ["/lo-trinh", "Lộ trình"],
 ] as const;
 const GUEST_NAV = [
   ["/thi-thu", "Thi thử"],
@@ -25,7 +25,7 @@ const GUEST_NAV = [
 
 /** Mô tả một dòng cho từng mục, để phân biệt các cửa vào gần nghĩa nhau. */
 const DESC: Record<string, string> = {
-  "/dashboard": "Bắt đầu ở đây: việc cần làm hôm nay và tiến độ",
+  "/dashboard": "Bắt đầu ở đây: lộ trình hôm nay, tiến độ và kết quả",
   "/thi-thu": "Đề đầy đủ mô phỏng kỳ thi, chấm điểm và phân tích",
   "/luyen-tap": "Luyện từng môn, từng chủ đề, làm nhanh",
   "/lo-trinh": "Kế hoạch học hằng ngày theo điểm yếu",
@@ -117,8 +117,8 @@ export function MobileMenu({ student = false }: { student?: boolean }) {
   );
 }
 
-const TABS = [["/thi-thu", "test", "Thi thử"], ["/luyen-tap", "pencil", "Luyện tập"], ["/lo-trinh", "route", "Lộ trình"]] as const;
-const MORE = [["/", "Trang chủ"], ["/ai", "Hồ sơ năng lực"], ["/gia-su", "Gia sư AI"], ["/truong", "Trường & Học bổng"], ["/csca", "CSCA là gì?"], ["/blog", "Blog"], ["/academy", "Academy"], ["/bang-gia", "Bảng giá"]] as const;
+const TABS = [["/dashboard", "home", "Tổng quan"], ["/thi-thu", "test", "Thi thử"], ["/luyen-tap", "pencil", "Luyện tập"]] as const;
+const MORE = [["/", "Trang chủ"], ["/lo-trinh", "Lộ trình (lịch cả tuần)"], ["/ai", "Hồ sơ năng lực"], ["/gia-su", "Gia sư AI"], ["/truong", "Trường & Học bổng"], ["/csca", "CSCA là gì?"], ["/blog", "Blog"], ["/academy", "Academy"], ["/bang-gia", "Bảng giá"]] as const;
 
 export function BottomNav() {
   const path = usePathname();
@@ -141,7 +141,7 @@ export function BottomNav() {
           </div>
         </div>
       )}
-      <nav aria-label="Menu nhanh" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <nav aria-label="Menu nhanh" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {TABS.map(([href, icon, label]) => (
           <Link key={href} href={href} className={tab(active(path, href))}>
             {bar(active(path, href))}
@@ -151,9 +151,6 @@ export function BottomNav() {
         <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className={tab(moreActive || more)}>
           {bar(moreActive || more)}<Icon name="compass" className="h-5 w-5" />Khám phá
         </button>
-        <Link href="/dashboard" className={tab(active(path, "/dashboard"))}>
-          {bar(active(path, "/dashboard"))}<Icon name="user" className="h-5 w-5" />Tôi
-        </Link>
       </nav>
     </>
   );
