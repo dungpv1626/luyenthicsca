@@ -17,7 +17,7 @@ export function TopicExplorer({ subject, stats, track = "science" }: { subject: 
       <div>
         <p className="eyebrow">Theo đề cương CSCA</p>
         <h2 className="text-xl font-extrabold text-navy">Học theo chuyên đề</h2>
-        <p className="mt-1 text-sm text-slate-600">Mỗi chuyên đề là một mục trong đề cương chính thức. Chọn chuyên đề, luyện 10 câu, rồi quay lại chuyên đề khác.</p>
+        <p className="mt-1 text-sm text-slate-600">Mỗi chuyên đề là một mục trong đề cương chính thức. Chọn chuyên đề, luyện 10 câu (hoặc 20 câu để luyện sâu), rồi quay lại chuyên đề khác.</p>
       </div>
       <nav className="flex flex-wrap gap-2" aria-label="Chọn môn">
         {SUBJ.map((s) => <Link key={s} href={`/luyen-tap?subject=${s}#chuyen-de`} scroll={false} aria-current={s === subject ? "page" : undefined} className={`inline-flex min-h-[2.75rem] items-center rounded-full px-4 text-sm font-semibold ${s === subject ? "bg-brand text-white" : "border border-slate-200 hover:border-brand hover:text-brand-text"}`}>{short(s)}</Link>)}
@@ -60,7 +60,7 @@ function Card({ subject, topicKey, track, vi, en, zh, desc, n, sample }: { subje
   const soon = n === 0, few = n > 0 && n < 15;
   return (
     <form action={startPracticeAction} className={`flex flex-col rounded-xl border p-3 ${soon ? "border-dashed border-slate-300 bg-slate-50" : "border-slate-200 bg-surface"}`}>
-      <input type="hidden" name="subject" value={subject} /><input type="hidden" name="topic_key" value={topicKey} /><input type="hidden" name="count" value="10" />
+      <input type="hidden" name="subject" value={subject} /><input type="hidden" name="topic_key" value={topicKey} />
       {track && <input type="hidden" name="track" value={track} />}
       <p className="font-bold leading-snug text-ink">{vi}</p>
       {(en || zh) && <p className="mt-0.5 text-xs text-muted">{[en, zh].filter(Boolean).join(" · ")}</p>}
@@ -69,7 +69,11 @@ function Card({ subject, topicKey, track, vi, en, zh, desc, n, sample }: { subje
         <span className={`chip ${soon ? "!bg-slate-200 !text-slate-600" : few ? "!bg-warning-bg !text-warning" : ""}`}>{soon ? "Sắp có" : `${n.toLocaleString("vi-VN")} câu`}</span>
         {sample && <span className="chip !bg-success-bg !text-success" title="Nội dung này xuất hiện trong đề mẫu chính thức của CSC">Có trong đề mẫu chính thức</span>}
       </div>
-      <SubmitButton disabled={soon} className="btn mt-3 w-full disabled:opacity-40" pendingText="Đang chọn câu…">{soon ? "Chưa có câu" : `Luyện ${Math.min(10, n)} câu`}</SubmitButton>
+      {/* Mặc định 10 câu (một buổi ~15 phút); chuyên đề đủ câu thì cho chọn thêm 20 câu để luyện sâu. */}
+      <div className="mt-3 flex gap-2">
+        <SubmitButton name="count" value="10" disabled={soon} className="btn flex-1 disabled:opacity-40" pendingText="Đang chọn câu…">{soon ? "Chưa có câu" : `Luyện ${Math.min(10, n)} câu`}</SubmitButton>
+        {n > 10 && <SubmitButton name="count" value="20" className="btn-outline shrink-0 !px-4" pendingText="Đang chọn…">{Math.min(20, n)} câu</SubmitButton>}
+      </div>
     </form>
   );
 }
