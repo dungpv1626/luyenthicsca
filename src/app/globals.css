@@ -199,7 +199,7 @@ html[data-exam] :is(.drift, .float, .float-slow, .twinkle, .spin-slow, .spin-slo
 
 /* ===== Chủ đề tối =====
    Đảo thang slate và chuyển các token ngữ nghĩa; mọi lớp Tailwind dùng biến nên tự đổi theo.
-   Bật bằng html[data-theme="dark"] (script trong layout đọc localStorage hoặc prefers-color-scheme). */
+   Bật bằng html[data-theme="dark"] (script trong layout đọc localStorage; mặc định là sáng, chỉ tối khi người dùng tự chọn). */
 html[data-theme="dark"] {
   color-scheme: dark;
   --color-canvas: #0b1120;
