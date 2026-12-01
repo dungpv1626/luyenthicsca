@@ -32,7 +32,7 @@ export async function startPracticeAction(fd: FormData) {
   let ids: string[];
   if (wrongMode) ids = (await wrongQuestionIds(me.id)).slice(0, count);
   else {
-    // Gói Miễn phí (và môn chưa mở của Basic): 30 câu/ngày, chỉ câu Dễ và Trung bình (practice-limit.ts).
+    // Gói Miễn phí (và môn chưa mở của Basic): 20 câu/ngày, chỉ câu Dễ (practice-limit.ts).
     const access = await getAccess(me.id);
     const unlimited = practiceUnlimited(access, subj);
     const g = grantPractice({ unlimited, usedToday: unlimited ? 0 : await practiceUsedToday(me.id, access), count, difficulty: ["easy", "medium", "hard"].includes(difficulty) ? (difficulty as Difficulty) : null });

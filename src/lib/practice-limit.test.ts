@@ -23,10 +23,11 @@ test("countLimited: chỉ đếm câu môn chưa mở", () => {
   assert.equal(countLimited(premium, ["math", "physics"]), 0);
 });
 
-test("grantPractice: gói Miễn phí chặn câu Khó, cắt theo phần còn lại, hết lượt thì từ chối", () => {
+test("grantPractice: gói Miễn phí chỉ câu Dễ, cắt theo phần còn lại, hết lượt thì từ chối", () => {
   assert.deepEqual(grantPractice({ unlimited: false, usedToday: 0, count: 20, difficulty: "hard" }), { ok: false, reason: "hard" });
-  assert.deepEqual(grantPractice({ unlimited: false, usedToday: 0, count: 20 }), { ok: true, count: 20, difficulties: ["easy", "medium"], limited: true });
-  assert.deepEqual(grantPractice({ unlimited: false, usedToday: 25, count: 20, difficulty: "easy" }), { ok: true, count: 5, difficulties: ["easy"], limited: true });
+  assert.deepEqual(grantPractice({ unlimited: false, usedToday: 0, count: 20, difficulty: "medium" }), { ok: false, reason: "hard" });
+  assert.deepEqual(grantPractice({ unlimited: false, usedToday: 0, count: 20 }), { ok: true, count: 20, difficulties: ["easy"], limited: true });
+  assert.deepEqual(grantPractice({ unlimited: false, usedToday: 15, count: 10, difficulty: "easy" }), { ok: true, count: 5, difficulties: ["easy"], limited: true });
   assert.deepEqual(grantPractice({ unlimited: false, usedToday: FREE_PRACTICE_PER_DAY, count: 10 }), { ok: false, reason: "quota" });
 });
 

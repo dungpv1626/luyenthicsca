@@ -8,7 +8,7 @@ export function PracticeFilters({ bySubject, subjects, difficulties, modules, de
   const [subject, setSubject] = useState(defaultSubject in subjects ? defaultSubject : "");
   const topics = subject ? (bySubject[subject] ?? []) : [];
   const mods = subject ? (modules[subject] ?? []) : [];
-  // câu Khó chỉ mở ở môn thuộc gói trả phí (không chọn môn = mọi môn, cần mở cả 4 môn)
+  // câu Trung bình và Khó chỉ mở ở môn thuộc gói trả phí (không chọn môn = mọi môn, cần mở cả 4 môn)
   const hardOk = !unlocked || (subject ? unlocked.includes(subject) : Object.keys(subjects).every((s) => unlocked.includes(s)));
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -19,7 +19,7 @@ export function PracticeFilters({ bySubject, subjects, difficulties, modules, de
       <div><label className="label" htmlFor="f-topic">Chủ đề</label>
         <select id="f-topic" name="topic" className="input" disabled={!subject} key={`t-${subject}`} defaultValue=""><option value="">{subject ? "Tất cả chủ đề của môn" : "Chọn môn để lọc theo chủ đề"}</option>{topics.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
       <div><label className="label" htmlFor="f-difficulty">Độ khó</label>
-        <select id="f-difficulty" name="difficulty" className="input" key={`d-${hardOk}`} defaultValue=""><option value="">{hardOk ? "Tất cả" : "Dễ và Trung bình"}</option>{Object.entries(difficulties).map(([k, v]) => <option key={k} value={k} disabled={k === "hard" && !hardOk}>{k === "hard" && !hardOk ? `${v} (gói trả phí)` : v}</option>)}</select></div>
+        <select id="f-difficulty" name="difficulty" className="input" key={`d-${hardOk}`} defaultValue=""><option value="">{hardOk ? "Tất cả" : "Dễ"}</option>{Object.entries(difficulties).map(([k, v]) => <option key={k} value={k} disabled={k !== "easy" && !hardOk}>{k !== "easy" && !hardOk ? `${v} (gói trả phí)` : v}</option>)}</select></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="f-count">Số câu</label>
         <select id="f-count" name="count" className="input sm:max-w-xs" defaultValue="10"><option>10</option><option>20</option><option>50</option></select></div>
     </div>

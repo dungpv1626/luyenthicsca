@@ -63,7 +63,7 @@ export async function startTaskAction(taskId: string) {
   if (open?.[0] && Date.now() < new Date(open[0].started_at).getTime() + open[0].duration_sec * 1000) redirect(`/thi/${open[0].id}`);
 
   const subject = SUBJECT_KEYS.includes(t.subject as Subject) ? (t.subject as Subject) : undefined;
-  // Môn chưa mở (gói Miễn phí / môn ngoài gói Basic): chỉ câu Dễ, Trung bình và mỗi nhiệm vụ làm một lần,
+  // Môn chưa mở (gói Miễn phí / môn ngoài gói Basic): chỉ câu Dễ và mỗi nhiệm vụ làm một lần,
   // để lộ trình không thành đường vòng qua hạn mức luyện tập (practice-limit.ts).
   const limited = t.kind !== "mock" && !practiceUnlimited(await getAccess(me.id), subject);
   if (limited && t.done_at) redirect("/lo-trinh?error=done");

@@ -69,12 +69,22 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} disabled={out} placeholder={out ? "Đã hết lượt hỏi hôm nay" : "Nhập câu hỏi…"} aria-label="Câu hỏi cho Gia sư AI" className="input !rounded-full" />
         <button disabled={pending || out || !text.trim()} className="btn !px-4" aria-label="Gửi"><Icon name="send" className="h-4 w-4" /></button>
       </form>
-      {q && (
-        <p className={`flex items-center justify-between gap-2 px-4 pb-2 text-xs ${out ? "text-danger" : "text-muted"}`} aria-live="polite">
-          <span>Còn <b>{q.left}/{q.limit}</b> lượt hỏi hôm nay · mỗi câu hỏi tính 1 lượt</span>
-          {q.limit < 100 && <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">{out ? "Nâng cấp" : "Thêm lượt"}</Link>}
-        </p>
-      )}
+      {q && (() => {
+        const pct = q.limit ? Math.round((q.left / q.limit) * 100) : 0;
+        const tone = out ? "bg-red-500" : pct <= 30 ? "bg-amber-500" : "bg-emerald-500";
+        return (
+          <div className="px-4 pb-3" aria-live="polite">
+            <div className={`mb-1 flex items-center justify-between gap-2 text-xs ${out ? "text-danger" : "text-muted"}`}>
+              <span><Icon name="sparkles" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Còn <b className="text-ink">{q.left}/{q.limit}</b> lượt hỏi hôm nay</span>
+              {q.limit < 100 && <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">{out ? "Nâng cấp" : "Thêm lượt"}</Link>}
+            </div>
+            <div role="meter" aria-label="Lượt hỏi Gia sư AI còn lại hôm nay" aria-valuemin={0} aria-valuemax={q.limit} aria-valuenow={q.left} className="h-2 overflow-hidden rounded-full bg-slate-100">
+              <div className={`h-full rounded-full transition-all duration-500 ${tone}`} style={{ width: `${pct}%` }} />
+            </div>
+            <p className="mt-1 text-[11px] text-muted">Mỗi câu hỏi tính 1 lượt · làm mới lúc 0 giờ</p>
+          </div>
+        );
+      })()}
     </div>
   );
 }

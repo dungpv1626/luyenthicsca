@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const me = await requireMe("/luyen-tap");
   const { error, subject: qSubject = "", module: qModule = "", track: qTrack = "" } = await searchParams;
   const [wrong, sk, stats, access] = await Promise.all([wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats(), getAccess(me.id)]);
-  // môn luyện không giới hạn: Premium/VIP mọi môn, Basic các môn đã chọn; còn lại 30 câu/ngày, chỉ Dễ + Trung bình
+  // môn luyện không giới hạn: Premium/VIP mọi môn, Basic các môn đã chọn; còn lại 20 câu Dễ/ngày
   const unlocked: string[] = access.fullUntil ? [...PLAN_SUBJECTS] : PLAN_SUBJECTS.filter((s) => access.subjects[s]);
   const limited = unlocked.length < PLAN_SUBJECTS.length;
   const left = limited ? Math.max(0, FREE_PRACTICE_PER_DAY - (await practiceUsedToday(me.id, access))) : null;
@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       {limited ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft p-4 text-sm text-slate-700">
           <p>
-            <b>{unlocked.length ? `Môn ngoài gói ${planDef(access.plan).name}` : `Gói ${planDef(access.plan).name}`}: {FREE_PRACTICE_PER_DAY} câu luyện tập mỗi ngày, câu Dễ và Trung bình.</b>{" "}
+            <b>{unlocked.length ? `Môn ngoài gói ${planDef(access.plan).name}` : `Gói ${planDef(access.plan).name}`}: {FREE_PRACTICE_PER_DAY} câu Dễ mỗi ngày.</b>{" "}
             Hôm nay còn <b className={left ? "text-brand-text" : "text-danger"}>{left}/{FREE_PRACTICE_PER_DAY} câu</b>. Luyện lại câu đã sai không tính vào hạn mức.
             {unlocked.length > 0 && <> Các môn trong gói luyện không giới hạn.</>}
           </p>
@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       )}
       {error && <p role="alert" className="my-4 rounded-xl bg-warning-bg p-3 text-sm text-warning">{
         error === "quota" ? <>Bạn đã dùng hết {FREE_PRACTICE_PER_DAY} câu luyện tập hôm nay. Quay lại vào ngày mai, luyện lại câu đã sai, hoặc <Link href="/bang-gia" className="font-semibold underline">nâng cấp gói</Link> để luyện không giới hạn.</>
-        : error === "hard" ? <>Câu Khó dành cho gói trả phí của môn này. Hãy chọn Dễ hoặc Trung bình, hoặc <Link href="/bang-gia" className="font-semibold underline">xem các gói</Link>.</>
+        : error === "hard" ? <>Câu Trung bình và Khó dành cho gói trả phí của môn này. Hãy chọn Dễ, hoặc <Link href="/bang-gia" className="font-semibold underline">xem các gói</Link>.</>
         : "Chưa có câu hỏi phù hợp với lựa chọn này. Hãy thử bộ lọc khác."}</p>}
       <section aria-labelledby="loc-tu-do" className="my-6">
       <h2 id="loc-tu-do" className="mb-3 text-lg font-extrabold text-navy">Chọn bộ lọc tự do</h2>

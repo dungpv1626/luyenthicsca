@@ -40,7 +40,7 @@ const basic = (n: 1 | 2 | 3, price: number, sale: number): PlanDef => ({
 export const PLANS: PlanDef[] = [
   { key: "free", code: "FREE", rank: 0, name: "Miễn phí", group: "FREE", priceVnd: 0, days: 0, durationLabel: "Không giới hạn", tagline: "Làm quen và thử sức", tutorPerDay: 3, tier: "none", forSale: false,
     features: [
-      { text: "Quick Test; luyện tập 30 câu mỗi ngày (câu Dễ và Trung bình)", on: true },
+      { text: "Quick Test; luyện tập 20 câu Dễ mỗi ngày", on: true },
       { text: "Đề miễn phí (cấp 1 Nền tảng, một số đề mô phỏng)", on: true },
       { text: "Gia sư AI: 3 lượt mỗi ngày", on: true },
       { text: "Đề trả phí theo môn và đề mô phỏng thi thật", on: false },
