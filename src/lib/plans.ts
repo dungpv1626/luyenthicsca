@@ -1,114 +1,148 @@
-// Gói dịch vụ theo Chính sách giá (content/policies, trang /chinh-sach-gia). File thuần để test được bằng node --test.
-// Giá và thời hạn PHẢI khớp chính sách đã công bố và tờ khai với Bộ Công Thương; đổi ở đây thì đổi cả hai nơi đó.
-export type PlanKey = "free" | "co_ban" | "theo_mon" | "tron_bo" | "dong_hanh";
+// Gói dịch vụ theo BRD v1.1 (mục 4, 5, 10, 11) và Chính sách giá (content/policies, trang /chinh-sach-gia). File thuần để test được.
+// Giá, thời hạn PHẢI khớp chính sách đã công bố và tờ khai với Bộ Công Thương; đổi ở đây thì đổi cả hai nơi đó (policies.test.ts kiểm tra).
+export type PlanKey = "free" | "b1" | "b2" | "b3" | "p1" | "v1" | "v2";
 export type PaidPlan = Exclude<PlanKey, "free">;
 export type PlanSubject = "math" | "physics" | "chemistry" | "chinese";
 
-/** Phạm vi mở đề trả phí: basic = đề luyện cấp 1–2 mọi môn (không gồm đề mô phỏng);
- *  subject = mọi cấp và đề mô phỏng của một môn chọn khi mua (không gồm đề tổng hợp nhiều môn); full = mọi đề. */
-export type Tier = "none" | "basic" | "subject" | "full";
-/** Cấp đề cao nhất gói Cơ bản mở được (cấp theo lib/levels.ts). */
-export const BASIC_MAX_LEVEL = 2;
+/** Phạm vi mở đề trả phí: subject = mọi cấp và đề mô phỏng của các môn chọn khi mua (không gồm đề tổng hợp nhiều môn); full = mọi đề. */
+export type Tier = "none" | "subject" | "full";
 
 export type PlanDef = {
-  key: PlanKey; level: number; name: string; priceVnd: number;
-  /** Thời hạn: số tháng (tính theo lịch) hoặc số ngày; free = không giới hạn. */
-  months?: number; days?: number; durationLabel: string;
+  key: PlanKey; code: string; rank: number; name: string; group: "FREE" | "BASIC" | "PREMIUM" | "VIP";
+  /** Giá niêm yết và giá khai trương (nếu đang áp dụng). Số tiền phải trả = giá khai trương nếu có, ngược lại giá niêm yết. */
+  priceVnd: number; salePriceVnd?: number;
+  /** Thời hạn tính bằng ngày (hết hạn = thời điểm kích hoạt + số ngày × 24 giờ); 0 = không giới hạn. */
+  days: number; durationLabel: string;
+  /** Số môn học viên tự chọn (gói Basic). */
+  subjectCount?: number;
   tagline: string;
-  tutorPerDay: number;          // lượt hỏi Gia sư AI mỗi ngày
+  tutorPerDay: number;          // lượt hỏi Gia sư AI mỗi ngày (BRD 11.1)
   tier: Tier;
+  vip?: boolean;
   forSale: boolean;
   featured?: boolean;
   features: { text: string; on: boolean }[];
 };
 
+const ZALO = "0705 537 538";
+const basic = (n: 1 | 2 | 3, price: number, sale: number): PlanDef => ({
+  key: `b${n}` as PaidPlan, code: `B${n}`, rank: n, name: `Basic ${n} môn`, group: "BASIC", priceVnd: price, salePriceVnd: sale, days: 90, durationLabel: "90 ngày", subjectCount: n,
+  tagline: n === 1 ? "Học sâu một môn đến đề thi thật" : `Tự chọn ${n} môn cần ôn`, tutorPerDay: 10, tier: "subject", forSale: true,
+  features: [
+    { text: `Đề luyện cấp 1–4 và đề mô phỏng của ${n} môn tự chọn`, on: true },
+    { text: "Gia sư AI: 10 lượt mỗi ngày", on: true },
+    { text: "Hiệu lực 90 ngày", on: true },
+    { text: n === 3 ? "Môn còn lại và đề tổng hợp nhiều môn" : "Các môn khác và đề tổng hợp nhiều môn", on: false },
+  ],
+});
+
 export const PLANS: PlanDef[] = [
-  { key: "free", level: 1, name: "Nền tảng", priceVnd: 0, durationLabel: "Không giới hạn", tagline: "Làm quen và thử sức", tutorPerDay: 5, tier: "none", forSale: false,
+  { key: "free", code: "FREE", rank: 0, name: "Miễn phí", group: "FREE", priceVnd: 0, days: 0, durationLabel: "Không giới hạn", tagline: "Làm quen và thử sức", tutorPerDay: 3, tier: "none", forSale: false,
     features: [
       { text: "Quick Test, luyện tập theo chuyên đề", on: true },
-      { text: "Đề cấp 1 Nền tảng và đề mô phỏng miễn phí", on: true },
-      { text: "Gia sư AI: 5 lượt mỗi ngày", on: true },
-      { text: "Đề cấp 2–4 và đề mô phỏng trả phí", on: false },
+      { text: "Đề miễn phí (cấp 1 Nền tảng, một số đề mô phỏng)", on: true },
+      { text: "Gia sư AI: 3 lượt mỗi ngày", on: true },
+      { text: "Đề trả phí theo môn và đề mô phỏng thi thật", on: false },
     ] },
-  { key: "co_ban", level: 2, name: "Cơ bản", priceVnd: 39000, days: 30, durationLabel: "30 ngày", tagline: "Làm quen với đề trả phí trong một tháng", tutorPerDay: 20, tier: "basic", forSale: true,
+  basic(1, 149000, 119000),
+  basic(2, 249000, 199000),
+  basic(3, 349000, 299000),
+  { key: "p1", code: "P1", rank: 4, name: "Premium", group: "PREMIUM", priceVnd: 899000, salePriceVnd: 699000, days: 90, durationLabel: "90 ngày", tagline: "Luyện toàn diện cả 4 môn", tutorPerDay: 30, tier: "full", forSale: true, featured: true,
     features: [
-      { text: "Đề luyện cấp 1–2 của cả 4 môn, kể cả đề tổng hợp", on: true },
-      { text: "Gia sư AI: 20 lượt mỗi ngày", on: true },
-      { text: "Hiệu lực 30 ngày", on: true },
-      { text: "Đề cấp 3–4 Nâng cao, Mô phỏng", on: false },
-      { text: "Đề mô phỏng thi thật trả phí", on: false },
+      { text: "Toàn bộ đề luyện cấp 1–4 của cả 4 môn và đề tổng hợp", on: true },
+      { text: "Toàn bộ đề mô phỏng thi thật", on: true },
+      { text: "Gia sư AI: 30 lượt mỗi ngày", on: true },
+      { text: "Hiệu lực 90 ngày", on: true },
+      { text: "Hỗ trợ học tập và tư vấn du học trực tiếp", on: false },
     ] },
-  { key: "theo_mon", level: 3, name: "Gói theo môn", priceVnd: 290000, months: 3, durationLabel: "3 tháng", tagline: "Học sâu một môn đến đề thi thật", tutorPerDay: 150, tier: "subject", forSale: true,
+  { key: "v1", code: "V1", rank: 5, name: "VIP Full 6 tháng", group: "VIP", priceVnd: 1900000, salePriceVnd: 1490000, days: 180, durationLabel: "180 ngày", tagline: "Đồng hành ôn thi và hồ sơ du học", tutorPerDay: 100, tier: "full", vip: true, forSale: true,
     features: [
-      { text: "Đề luyện cấp 1–4 của 1 môn chọn khi mua", on: true },
-      { text: "Đề mô phỏng thi thật của môn đó", on: true },
-      { text: "Gia sư AI: 150 lượt mỗi ngày", on: true },
-      { text: "Hiệu lực 3 tháng", on: true },
-      { text: "Các môn khác và đề tổng hợp 4 môn", on: false },
+      { text: "Mọi quyền lợi Premium trong 180 ngày", on: true },
+      { text: "Gia sư AI: 100 lượt mỗi ngày", on: true },
+      { text: `Hỗ trợ học tập trực tiếp, ưu tiên qua Zalo ${ZALO}`, on: true },
+      { text: "Tư vấn lộ trình học 2 buổi, định hướng du học 1 buổi", on: true },
+      { text: "Rà soát hồ sơ du học ban đầu 1 lần", on: true },
     ] },
-  { key: "tron_bo", level: 4, name: "Gói trọn bộ", priceVnd: 690000, months: 3, durationLabel: "3 tháng", tagline: "Đủ cả 4 môn để về đích", tutorPerDay: 150, tier: "full", forSale: true, featured: true,
+  { key: "v2", code: "V2", rank: 6, name: "VIP Full 12 tháng", group: "VIP", priceVnd: 2900000, salePriceVnd: 2290000, days: 365, durationLabel: "365 ngày", tagline: "Đồng hành cả năm, nhiều buổi tư vấn hơn", tutorPerDay: 100, tier: "full", vip: true, forSale: true,
     features: [
-      { text: "Đề luyện cấp 1–4 của cả 4 môn và đề tổng hợp", on: true },
-      { text: "Đề mô phỏng thi thật của cả 4 môn", on: true },
-      { text: "Gia sư AI: 150 lượt mỗi ngày", on: true },
-      { text: "Hiệu lực 3 tháng", on: true },
-    ] },
-  { key: "dong_hanh", level: 5, name: "Gói đồng hành", priceVnd: 1990000, months: 12, durationLabel: "12 tháng", tagline: "Đồng hành cả năm ôn thi", tutorPerDay: 150, tier: "full", forSale: true,
-    features: [
-      { text: "Mọi quyền lợi của Gói trọn bộ, trong 12 tháng", on: true },
-      { text: "Hỗ trợ ưu tiên qua Zalo 0705 537 538", on: true },
-      { text: "Rẻ hơn mua 4 lần Gói trọn bộ (2.760.000đ)", on: true },
+      { text: "Mọi quyền lợi Premium trong 365 ngày", on: true },
+      { text: "Gia sư AI: 100 lượt mỗi ngày", on: true },
+      { text: `Hỗ trợ học tập trực tiếp, ưu tiên qua Zalo ${ZALO}`, on: true },
+      { text: "Tư vấn lộ trình học 4 buổi, định hướng du học 2 buổi", on: true },
+      { text: "Rà soát hồ sơ du học ban đầu 1 lần", on: true },
     ] },
 ];
 
+/** Ghi chú bắt buộc ở trang mua VIP (BRD 12.1). */
+export const VIP_DISCLAIMER = "Tư vấn hồ sơ du học là hỗ trợ và hướng dẫn, không cam kết được nhận học bổng, trúng tuyển hay được cấp thị thực. Mỗi buổi tư vấn 30–45 phút, đặt lịch qua Zalo; buổi chưa dùng hết hạn cùng gói.";
+
 export const planDef = (k: PlanKey) => PLANS.find((p) => p.key === k)!;
-export const planLabel = (k: PlanKey, subject?: string | null, subjectName?: (s: string) => string) =>
-  `Mức ${planDef(k).level} – ${planDef(k).name}${k === "theo_mon" && subject ? ` (${subjectName ? subjectName(subject) : subject})` : ""}`;
-export const rank = (k: PlanKey) => planDef(k).level;
+/** Số tiền phải trả khi mua lúc này (giá khai trương nếu đang áp dụng). */
+export const chargeOf = (p: PlanDef) => p.salePriceVnd ?? p.priceVnd;
+export const rank = (k: PlanKey) => planDef(k).rank;
 export const isPaidPlan = (k: unknown): k is PaidPlan => typeof k === "string" && k !== "free" && PLANS.some((p) => p.key === k);
 export const PLAN_SUBJECTS: PlanSubject[] = ["math", "physics", "chemistry", "chinese"];
 export const isPlanSubject = (s: unknown): s is PlanSubject => typeof s === "string" && (PLAN_SUBJECTS as string[]).includes(s);
 
-/** Ngày hết hạn của một gói mua lúc `paidAt`: cộng tháng theo lịch (giữ ngày, lùi về cuối tháng nếu tháng đích ngắn hơn) hoặc cộng ngày. */
-export function planEnd(plan: PaidPlan, paidAt: string | Date): Date {
-  const d = new Date(paidAt), p = planDef(plan);
-  if (p.days) return new Date(d.getTime() + p.days * 86400000);
-  const r = new Date(d), day = d.getUTCDate();
-  r.setUTCDate(1); r.setUTCMonth(r.getUTCMonth() + (p.months ?? 12));
-  const last = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate();
-  r.setUTCDate(Math.min(day, last));
-  return r;
+/** Môn chọn cho gói Basic: đúng số môn của gói, không trùng, chỉ trong danh mục; sắp theo thứ tự danh mục. null nếu không hợp lệ. */
+export function pickSubjects(plan: PlanKey, raw: unknown[]): PlanSubject[] | null {
+  const n = planDef(plan).subjectCount;
+  if (!n) return raw.length ? null : [];
+  const set = new Set(raw.filter(isPlanSubject));
+  if (set.size !== raw.length || set.size !== n) return null;
+  return PLAN_SUBJECTS.filter((s) => set.has(s));
 }
 
-export type PlanOrder = { plan: string | null; plan_subject?: string | null; status: string; paid_at: string | null };
+export const planLabel = (k: PlanKey, subjects?: string[] | null, subjectName?: (s: string) => string) =>
+  `${planDef(k).name}${subjects?.length ? ` (${subjects.map((s) => (subjectName ? subjectName(s) : s)).join(", ")})` : ""}`;
+
+export type PlanOrder = { plan: string | null; plan_subjects?: string[] | null; status: string; paid_at: string | null };
 export type Access = {
-  /** Gói cao nhất đang hiệu lực (để hiển thị) và ngày hết hạn của nó. */
+  /** Gói hạng cao nhất đang hiệu lực (để hiển thị) và thời điểm hết hạn của nó. */
   plan: PlanKey; endsAt: string | null;
-  /** Hạn mở mọi đề (Trọn bộ, Đồng hành), null = không có. */
+  /** Hạn mở mọi đề (Premium, VIP), null = không có. */
   fullUntil: string | null;
-  /** Hạn mở đề cấp 1–2 mọi môn (Cơ bản). */
-  basicUntil: string | null;
-  /** Hạn mở đề theo từng môn (Gói theo môn). */
+  /** Hạn mở đề theo từng môn (Basic). */
   subjects: Partial<Record<PlanSubject, string>>;
+  /** Hạn quyền hỗ trợ VIP. */
+  vipUntil: string | null;
   tutorPerDay: number;
 };
 
-/** Quyền truy cập suy ra từ các đơn đã thanh toán còn hạn. Đơn chưa thanh toán, đã hoàn tiền hoặc hết hạn không tính. */
+/** Một kỳ sử dụng của đơn đã thanh toán, sau khi cộng nối: mua lại đúng gói (cùng các môn) khi còn hạn thì kỳ mới bắt đầu ở cuối kỳ cũ (BRD 10.2). */
+export type Period = { plan: PaidPlan; subjects: PlanSubject[]; start: Date; end: Date };
+export function periodsFrom(orders: PlanOrder[]): Period[] {
+  const paid = orders.filter((o) => o.status === "paid" && o.paid_at && isPaidPlan(o.plan)).sort((a, b) => Date.parse(a.paid_at!) - Date.parse(b.paid_at!));
+  const lastEnd = new Map<string, number>(), out: Period[] = [];
+  for (const o of paid) {
+    const plan = o.plan as PaidPlan, subjects = PLAN_SUBJECTS.filter((s) => o.plan_subjects?.includes(s));
+    const key = `${plan}:${subjects.join(",")}`;
+    const start = Math.max(Date.parse(o.paid_at!), lastEnd.get(key) ?? 0), end = start + planDef(plan).days * 86400000;
+    lastEnd.set(key, end);
+    out.push({ plan, subjects, start: new Date(start), end: new Date(end) });
+  }
+  return out;
+}
+
+/** Quyền truy cập suy ra từ các đơn đã thanh toán còn hạn. Đơn chưa thanh toán, đã hoàn tiền hoặc hết hạn không tính.
+ *  Kỳ cộng nối nối tiếp ngay sau kỳ đang dùng được tính liền mạch (hạn hiển thị = cuối chuỗi). */
 export function accessFrom(orders: PlanOrder[], now = new Date()): Access {
-  const a: Access = { plan: "free", endsAt: null, fullUntil: null, basicUntil: null, subjects: {}, tutorPerDay: planDef("free").tutorPerDay };
+  const a: Access = { plan: "free", endsAt: null, fullUntil: null, subjects: {}, vipUntil: null, tutorPerDay: planDef("free").tutorPerDay };
   const later = (x: string | null | undefined, y: string) => (!x || y > x ? y : x);
-  for (const o of orders) {
-    if (o.status !== "paid" || !o.paid_at || !isPaidPlan(o.plan)) continue;
-    const end = planEnd(o.plan, o.paid_at);
-    if (end <= now) continue;
-    const iso = end.toISOString(), def = planDef(o.plan);
+  const chainEnd = new Map<string, number>(); // gói + môn → cuối chuỗi kỳ đang hiệu lực
+  for (const p of periodsFrom(orders)) {
+    const key = `${p.plan}:${p.subjects.join(",")}`, t = now.getTime();
+    const active = p.start.getTime() <= t && p.end.getTime() > t;
+    const continues = p.start.getTime() > t && chainEnd.get(key) === p.start.getTime();
+    if (!active && !continues) continue;
+    chainEnd.set(key, p.end.getTime());
+    const iso = p.end.toISOString(), def = planDef(p.plan);
     if (def.tier === "full") a.fullUntil = later(a.fullUntil, iso);
-    else if (def.tier === "basic") a.basicUntil = later(a.basicUntil, iso);
-    else if (def.tier === "subject" && isPlanSubject(o.plan_subject)) a.subjects[o.plan_subject] = later(a.subjects[o.plan_subject], iso);
-    else continue;
+    else for (const s of p.subjects) a.subjects[s] = later(a.subjects[s], iso);
+    if (def.vip) a.vipUntil = later(a.vipUntil, iso);
     a.tutorPerDay = Math.max(a.tutorPerDay, def.tutorPerDay);
-    if (def.level > rank(a.plan)) { a.plan = o.plan; a.endsAt = iso; }
-    else if (o.plan === a.plan) a.endsAt = later(a.endsAt, iso);
+    if (def.rank > rank(a.plan)) { a.plan = p.plan; a.endsAt = iso; }
+    else if (p.plan === a.plan) a.endsAt = later(a.endsAt, iso);
   }
   return a;
 }
@@ -117,25 +151,32 @@ export type PaidTest = { scope?: string | null; subject?: string | null; level?:
 
 /**
  * Đề trả phí mở được không:
- * - Trọn bộ / Đồng hành: mọi đề.
- * - Gói theo môn: mọi đề một môn (mọi cấp, kể cả đề mô phỏng) của đúng môn đó; không mở đề tổng hợp nhiều môn.
- * - Cơ bản: đề luyện cấp 1–2 mọi môn (kể cả tổng hợp); không mở đề mô phỏng và đề không gắn cấp.
+ * - Premium / VIP: mọi đề.
+ * - Basic: mọi đề một môn (mọi cấp, kể cả đề mô phỏng) của các môn đã chọn; không mở đề tổng hợp nhiều môn.
  */
 export function canOpenPaidTest(a: Access, t: PaidTest) {
   if (a.fullUntil) return true;
-  if (t.scope === "subject" && isPlanSubject(t.subject) && a.subjects[t.subject]) return true;
-  return !!a.basicUntil && !t.sim && typeof t.level === "number" && t.level <= BASIC_MAX_LEVEL;
+  return t.scope === "subject" && isPlanSubject(t.subject) && !!a.subjects[t.subject];
 }
 
 /** Có gói trả phí nào đang hiệu lực không (để hiển thị trạng thái). */
-export const hasPaidAccess = (a: Access) => !!(a.fullUntil || a.basicUntil || Object.keys(a.subjects).length);
+export const hasPaidAccess = (a: Access) => !!(a.fullUntil || Object.keys(a.subjects).length);
 
 export const daysLeft = (endsAt: string | null, now = new Date()) => (endsAt ? Math.max(0, Math.ceil((Date.parse(endsAt) - now.getTime()) / 86400000)) : 0);
 
 /** Các gói mở được một đề trả phí (để gợi ý ở đề đang khóa); suy ra từ canOpenPaidTest nên luôn khớp quy tắc thật. */
 export function plansThatOpen(t: PaidTest): PaidPlan[] {
   const at = new Date().toISOString();
-  return PLANS.filter((p): p is PlanDef & { key: PaidPlan } => p.key !== "free")
-    .filter((p) => canOpenPaidTest(accessFrom([{ plan: p.key, plan_subject: isPlanSubject(t.subject) ? t.subject : "math", status: "paid", paid_at: at }]), t))
+  return PLANS.filter((p): p is PlanDef & { key: PaidPlan } => p.key !== "free" && p.forSale)
+    .filter((p) => canOpenPaidTest(accessFrom([{ plan: p.key, plan_subjects: isPlanSubject(t.subject) ? [t.subject, ...PLAN_SUBJECTS.filter((s) => s !== t.subject)].slice(0, p.subjectCount ?? 0) : [], status: "paid", paid_at: at }]), t))
     .map((p) => p.key);
+}
+
+/**
+ * Chặn mua gói hạng thấp hơn khi gói hạng cao hơn còn hạn (BRD 10.2). Trả về lý do chặn hoặc null.
+ * Mua lại đúng gói đang dùng (gia hạn) hoặc gói hạng cao hơn luôn được phép.
+ */
+export function blockLowerPurchase(a: Access, plan: PaidPlan): string | null {
+  if (a.plan === "free" || rank(plan) >= rank(a.plan)) return null;
+  return `Bạn đang dùng gói ${planDef(a.plan).name} (hạng cao hơn) còn hạn, nên không mua được gói ${planDef(plan).name}. Bạn có thể gia hạn hoặc nâng cấp gói đang dùng.`;
 }

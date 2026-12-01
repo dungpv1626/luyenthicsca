@@ -28,7 +28,7 @@ export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; q
   const used = u?.count ?? 0;
   const { plan, tutorPerDay } = await getAccess(me.id);
   const limit = tutorPerDay;
-  if (used >= limit) return { error: limit >= 150 ? `Bạn đã dùng hết ${limit} lượt hỏi hôm nay. Hãy quay lại vào ngày mai.` : `Bạn đã dùng hết ${limit} lượt hỏi hôm nay (gói ${planDef(plan).name}). Nâng cấp ở trang Bảng giá để hỏi nhiều hơn, hoặc quay lại vào ngày mai.`, left: 0 };
+  if (used >= limit) return { error: limit >= 100 ? `Bạn đã dùng hết ${limit} lượt hỏi hôm nay. Hãy quay lại vào ngày mai.` : `Bạn đã dùng hết ${limit} lượt hỏi hôm nay (gói ${planDef(plan).name}). Nâng cấp ở trang Bảng giá để hỏi nhiều hơn, hoặc quay lại vào ngày mai.`, left: 0 };
 
   let context = "";
   if (ctx) {

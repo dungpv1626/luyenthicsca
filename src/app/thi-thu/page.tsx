@@ -75,9 +75,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
     <div className="space-y-8">
       <PageHeader en="Mock Test" vi="Thi thử CSCA">Đề mô phỏng đúng số câu và thời gian của kỳ thi thật, cùng các mức luyện tập từ Nền tảng đến Chinh phục.</PageHeader>
       {me && (hasPaidAccess(acc) ? (
-        <p className="rounded-2xl bg-success-bg p-4 text-sm font-medium text-success">Gói của bạn: <b>Mức {planDef(acc.plan).level} – {planDef(acc.plan).name}</b>{acc.endsAt && <> (còn {daysLeft(acc.endsAt)} ngày)</>} · đã mở <b>{paidOpen}/{paidAll.length}</b> đề trả phí. Đề có nhãn <b>Đã mở</b> bạn làm được ngay.{paidOpen < paidAll.length && <> <Link href="/bang-gia" className="underline">Nâng cấp để mở thêm</Link>.</>}</p>
+        <p className="rounded-2xl bg-success-bg p-4 text-sm font-medium text-success">Gói của bạn: <b>{planDef(acc.plan).name}</b>{acc.endsAt && <> (còn {daysLeft(acc.endsAt)} ngày)</>} · đã mở <b>{paidOpen}/{paidAll.length}</b> đề trả phí. Đề có nhãn <b>Đã mở</b> bạn làm được ngay.{paidOpen < paidAll.length && <> <Link href="/bang-gia" className="underline">Nâng cấp để mở thêm</Link>.</>}</p>
       ) : (
-        <p className="rounded-2xl bg-brand-soft p-4 text-sm text-slate-700">Bạn đang dùng gói <b>Mức 1 – Nền tảng</b> (miễn phí): làm được đề cấp 1 và đề miễn phí. {paidAll.length} đề cấp 2–4 và đề mô phỏng có nhãn 🔒 cần gói trả phí. <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">Xem các gói</Link>.</p>
+        <p className="rounded-2xl bg-brand-soft p-4 text-sm text-slate-700">Bạn đang dùng tài khoản <b>Miễn phí</b>: làm được đề cấp 1 và đề miễn phí. {paidAll.length} đề cấp 2–4 và đề mô phỏng có nhãn 🔒 cần gói trả phí (Basic mở theo môn tự chọn, Premium và VIP mở tất cả). <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">Xem các gói</Link>.</p>
       ))}
 
       {me && (resumeTest || next) && (

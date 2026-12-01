@@ -1,87 +1,92 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessFrom, canOpenPaidTest, daysLeft, hasPaidAccess, isPaidPlan, PLANS, planDef, planEnd, planLabel, type PaidTest } from "./plans.ts";
+import { accessFrom, blockLowerPurchase, canOpenPaidTest, chargeOf, daysLeft, hasPaidAccess, isPaidPlan, periodsFrom, pickSubjects, PLANS, planDef, planLabel, plansThatOpen, type PaidTest } from "./plans.ts";
 
-const now = new Date("2026-11-26T00:00:00Z");
-const paid = (plan: string, at: string, extra: { status?: string; plan_subject?: string } = {}) => ({ plan, status: extra.status ?? "paid", paid_at: at, plan_subject: extra.plan_subject ?? null });
+const now = new Date("2026-12-01T03:00:00Z"); // 10:00 giờ Việt Nam
+const paid = (plan: string, at: string, subjects: string[] | null = null, status = "paid") => ({ plan, status, paid_at: at, plan_subjects: subjects });
 
-// Các loại đề trả phí có trên website (cấp theo lib/levels.ts; đề mô phỏng không gắn cấp)
+// Các loại đề trả phí có trên website (đề mô phỏng không gắn cấp; scope full = đề tổng hợp nhiều môn)
 const L2_LY: PaidTest = { scope: "subject", subject: "physics", level: 2, sim: false };
 const L4_LY: PaidTest = { scope: "subject", subject: "physics", level: 4, sim: false };
 const SIM_LY: PaidTest = { scope: "subject", subject: "physics", level: null, sim: true };
-const L2_TOAN: PaidTest = { scope: "subject", subject: "math", level: 2, sim: false };
 const L3_TOAN: PaidTest = { scope: "subject", subject: "math", level: 3, sim: false };
-const L2_TONGHOP: PaidTest = { scope: "full", subject: null, level: 2, sim: false };
+const L2_TRUNG: PaidTest = { scope: "subject", subject: "chinese", level: 2, sim: false };
 const L4_TONGHOP: PaidTest = { scope: "full", subject: null, level: 4, sim: false };
-const ALL = [L2_LY, L4_LY, SIM_LY, L2_TOAN, L3_TOAN, L2_TONGHOP, L4_TONGHOP];
+const ALL = [L2_LY, L4_LY, SIM_LY, L3_TOAN, L2_TRUNG, L4_TONGHOP];
 const opens = (a: ReturnType<typeof accessFrom>) => ALL.map((t) => canOpenPaidTest(a, t));
 
-test("bảng giá khớp Chính sách giá đã công bố", () => {
-  assert.deepEqual(PLANS.map((p) => [p.level, p.priceVnd, p.durationLabel]), [
-    [1, 0, "Không giới hạn"], [2, 39000, "30 ngày"], [3, 290000, "3 tháng"], [4, 690000, "3 tháng"], [5, 1990000, "12 tháng"],
+test("bảng giá theo BRD 4.1 / 4.2: 7 gói, giá niêm yết, giá khai trương, thời hạn theo ngày", () => {
+  assert.deepEqual(PLANS.map((p) => [p.code, p.priceVnd, p.salePriceVnd ?? null, p.days]), [
+    ["FREE", 0, null, 0], ["B1", 149000, 119000, 90], ["B2", 249000, 199000, 90], ["B3", 349000, 299000, 90],
+    ["P1", 899000, 699000, 90], ["V1", 1900000, 1490000, 180], ["V2", 2900000, 2290000, 365],
   ]);
-  assert.ok(PLANS.filter((p) => p.key !== "free").every((p) => p.forSale), "mọi gói trả phí đều mua được");
-  assert.equal(planLabel("theo_mon", "physics", () => "Vật lý"), "Mức 3 – Gói theo môn (Vật lý)");
+  assert.deepEqual(PLANS.map((p) => p.rank), [0, 1, 2, 3, 4, 5, 6], "thứ hạng FREE < B1 < B2 < B3 < P1 < V1 < V2");
+  assert.ok(PLANS.filter((p) => p.key !== "free").every((p) => p.forSale && chargeOf(p) === p.salePriceVnd));
+  assert.deepEqual(PLANS.map((p) => p.tutorPerDay), [3, 10, 10, 10, 30, 100, 100], "hạn mức AI giải đáp BRD 11.1");
+  assert.equal(planLabel("b2", ["math", "physics"], (s) => ({ math: "Toán", physics: "Vật lý" })[s] ?? s), "Basic 2 môn (Toán, Vật lý)");
+  assert.ok(!isPaidPlan("free") && isPaidPlan("v2") && !isPaidPlan("tron_bo"));
 });
 
-test("thời hạn: 30 ngày; 3 và 12 tháng theo lịch, cuối tháng lùi về ngày cuối", () => {
-  assert.equal(planEnd("co_ban", "2026-11-01T10:00:00Z").toISOString(), "2026-12-01T10:00:00.000Z");
-  assert.equal(planEnd("tron_bo", "2026-11-26T10:00:00Z").toISOString(), "2027-02-26T10:00:00.000Z");
-  assert.equal(planEnd("theo_mon", "2026-11-30T00:00:00Z").toISOString(), "2027-02-28T00:00:00.000Z");
-  assert.equal(planEnd("dong_hanh", "2026-02-28T00:00:00Z").toISOString(), "2027-02-28T00:00:00.000Z");
+test("chọn môn Basic: đúng số môn, không trùng, trong 4 môn (có Tiếng Trung)", () => {
+  assert.deepEqual(pickSubjects("b2", ["physics", "math"]), ["math", "physics"]);
+  assert.deepEqual(pickSubjects("b3", ["chinese", "math", "chemistry"]), ["math", "chemistry", "chinese"]);
+  assert.equal(pickSubjects("b2", ["math"]), null, "thiếu môn");
+  assert.equal(pickSubjects("b1", ["math", "physics"]), null, "thừa môn");
+  assert.equal(pickSubjects("b2", ["math", "math"]), null, "trùng môn");
+  assert.equal(pickSubjects("b1", ["history"]), null, "môn không có");
+  assert.deepEqual(pickSubjects("p1", []), [], "Premium không chọn môn");
+  assert.equal(pickSubjects("p1", ["math"]), null);
 });
 
-test("không có đơn, đơn chưa trả, đã hoàn, hết hạn, mã gói lạ: chỉ có gói miễn phí", () => {
-  for (const orders of [[], [paid("tron_bo", "2026-11-01T00:00:00Z", { status: "pending" })], [paid("tron_bo", "2026-11-01T00:00:00Z", { status: "refunded" })],
-    [paid("co_ban", "2026-10-01T00:00:00Z")], [paid("starter", "2026-11-01T00:00:00Z")]]) {
-    const a = accessFrom(orders, now);
-    assert.equal(a.plan, "free"); assert.equal(hasPaidAccess(a), false); assert.equal(a.tutorPerDay, 5);
-    assert.deepEqual(opens(a), ALL.map(() => false));
-  }
-  assert.equal(isPaidPlan("free"), false); assert.equal(isPaidPlan("dong_hanh"), true);
+test("thời hạn = kích hoạt + N × 24 giờ (BRD 10.1, ví dụ VIP 6 tháng)", () => {
+  const [p] = periodsFrom([paid("v1", "2026-12-01T03:00:00Z")]);
+  assert.equal(p.end.toISOString(), "2027-05-30T03:00:00.000Z"); // 30/05/2027 10:00 giờ Việt Nam
+  assert.equal(periodsFrom([paid("b1", "2026-12-01T03:00:00Z", ["math"])])[0].end.toISOString(), "2027-03-01T03:00:00.000Z");
 });
 
-test("mỗi gói mở đúng tầng đề", () => {
-  //                      L2 Lý  L4 Lý  MP Lý  L2 Toán L3 Toán L2 TH  L4 TH
-  const expect: Record<string, boolean[]> = {
-    co_ban:    [true,  false, false, true,  false,  true,  false],
-    theo_mon:  [true,  true,  true,  false, false,  false, false],
-    tron_bo:   [true,  true,  true,  true,  true,   true,  true],
-    dong_hanh: [true,  true,  true,  true,  true,   true,  true],
-  };
-  for (const [plan, want] of Object.entries(expect)) {
-    const a = accessFrom([paid(plan, "2026-11-20T00:00:00Z", plan === "theo_mon" ? { plan_subject: "physics" } : {})], now);
-    assert.deepEqual(opens(a), want, plan);
-  }
-  assert.equal(accessFrom([paid("theo_mon", "2026-11-20T00:00:00Z")], now).plan, "free", "Gói theo môn thiếu môn thì không tính");
+test("Basic mở đúng các môn đã chọn (test 2–4, 22); Premium / VIP mở toàn bộ (test 5–7)", () => {
+  assert.deepEqual(opens(accessFrom([paid("b1", "2026-11-20T00:00:00Z", ["physics"])], now)), [true, true, true, false, false, false]);
+  assert.deepEqual(opens(accessFrom([paid("b2", "2026-11-20T00:00:00Z", ["physics", "chinese"])], now)), [true, true, true, false, true, false]);
+  assert.deepEqual(opens(accessFrom([paid("b3", "2026-11-20T00:00:00Z", ["math", "physics", "chinese"])], now)), [true, true, true, true, true, false], "đề tổng hợp nhiều môn vẫn cần Premium");
+  for (const k of ["p1", "v1", "v2"]) assert.ok(opens(accessFrom([paid(k, "2026-11-20T00:00:00Z")], now)).every(Boolean), k);
+  const v = accessFrom([paid("v1", "2026-11-20T00:00:00Z")], now);
+  assert.ok(v.vipUntil && v.tutorPerDay === 100);
+  assert.equal(accessFrom([paid("p1", "2026-11-20T00:00:00Z")], now).vipUntil, null);
 });
 
-test("Cơ bản không mở đề mô phỏng và đề không gắn cấp", () => {
-  const a = accessFrom([paid("co_ban", "2026-11-20T00:00:00Z")], now);
-  assert.equal(canOpenPaidTest(a, { scope: "full", level: null, sim: false }), false);
-  assert.equal(canOpenPaidTest(a, { scope: "subject", subject: "math", level: null, sim: true }), false);
+test("chỉ đơn đã thanh toán còn hạn mới mở quyền; hết hạn về FREE (test 9, 12)", () => {
+  const free = accessFrom([], now);
+  assert.equal(free.plan, "free"); assert.equal(free.tutorPerDay, 3); assert.ok(!hasPaidAccess(free));
+  assert.ok(!opens(accessFrom([paid("p1", "2026-11-20T00:00:00Z", null, "pending")], now)).some(Boolean), "chưa thanh toán");
+  assert.ok(!opens(accessFrom([paid("p1", "2026-11-20T00:00:00Z", null, "refunded")], now)).some(Boolean), "đã hoàn tiền");
+  const expired = accessFrom([paid("p1", "2026-08-01T00:00:00Z")], now); // hết hạn 30/10
+  assert.equal(expired.plan, "free"); assert.ok(!hasPaidAccess(expired));
 });
 
-test("nhiều gói: quyền cộng dồn, hiển thị gói cao nhất, lượt AI lấy mức cao nhất", () => {
-  const a = accessFrom([paid("co_ban", "2026-11-20T00:00:00Z"), paid("theo_mon", "2026-11-10T00:00:00Z", { plan_subject: "chemistry" })], now);
-  assert.equal(a.plan, "theo_mon"); assert.equal(a.tutorPerDay, 150);
-  assert.ok(canOpenPaidTest(a, L2_TONGHOP), "Cơ bản mở đề tổng hợp cấp 2");
-  assert.ok(canOpenPaidTest(a, { scope: "subject", subject: "chemistry", level: 4, sim: false }), "Theo môn Hóa mở cấp 4 Hóa");
-  assert.ok(!canOpenPaidTest(a, L3_TOAN));
-  assert.equal(daysLeft(a.basicUntil, now), 24);
-  const b = accessFrom([paid("dong_hanh", "2026-01-01T00:00:00Z"), paid("tron_bo", "2026-11-01T00:00:00Z")], now);
-  assert.equal(b.plan, "dong_hanh"); assert.equal(b.endsAt, "2027-01-01T00:00:00.000Z");
+test("mua lại cùng gói khi còn hạn: cộng nối sau ngày hết hạn (BRD 10.2, test 13)", () => {
+  // Basic còn 20 ngày, mua thêm 90 ngày → còn 110 ngày
+  const first = new Date(now.getTime() - 70 * 86400000).toISOString();
+  const a = accessFrom([paid("b1", first, ["math"]), paid("b1", now.toISOString(), ["math"])], now);
+  assert.equal(daysLeft(a.endsAt, now), 110);
+  assert.equal(daysLeft(a.subjects.math ?? null, now), 110);
+  // gói đã hết hạn rồi mới mua lại: tính từ lúc thanh toán
+  const b = accessFrom([paid("b1", "2026-01-01T00:00:00Z", ["math"]), paid("b1", now.toISOString(), ["math"])], now);
+  assert.equal(daysLeft(b.endsAt, now), 90);
+  // khác môn thì không cộng nối, hai quyền song song
+  const c = accessFrom([paid("b1", first, ["math"]), paid("b1", now.toISOString(), ["physics"])], now);
+  assert.equal(daysLeft(c.subjects.math ?? null, now), 20); assert.equal(daysLeft(c.subjects.physics ?? null, now), 90);
 });
 
-test("lượt Gia sư AI tăng dần theo gói", () => {
-  assert.deepEqual(PLANS.map((p) => planDef(p.key).tutorPerDay), [5, 20, 150, 150, 150]);
+test("chặn mua gói hạng thấp hơn khi gói hạng cao còn hạn (test 26); gia hạn và nâng hạng được phép", () => {
+  const prem = accessFrom([paid("p1", "2026-11-20T00:00:00Z")], now);
+  assert.ok(blockLowerPurchase(prem, "b1"));
+  assert.equal(blockLowerPurchase(prem, "p1"), null);
+  assert.equal(blockLowerPurchase(prem, "v1"), null);
+  assert.equal(blockLowerPurchase(accessFrom([], now), "b1"), null);
 });
 
-test("gợi ý gói mở đề đang khóa", async () => {
-  const { plansThatOpen } = await import("./plans.ts");
-  assert.deepEqual(plansThatOpen(L2_LY), ["co_ban", "theo_mon", "tron_bo", "dong_hanh"]);
-  assert.deepEqual(plansThatOpen(L4_LY), ["theo_mon", "tron_bo", "dong_hanh"]);
-  assert.deepEqual(plansThatOpen(SIM_LY), ["theo_mon", "tron_bo", "dong_hanh"]);
-  assert.deepEqual(plansThatOpen(L2_TONGHOP), ["co_ban", "tron_bo", "dong_hanh"]);
-  assert.deepEqual(plansThatOpen(L4_TONGHOP), ["tron_bo", "dong_hanh"]);
+test("gợi ý gói mở đề đang khóa khớp quy tắc mở đề", () => {
+  assert.deepEqual(plansThatOpen(SIM_LY), ["b1", "b2", "b3", "p1", "v1", "v2"]);
+  assert.deepEqual(plansThatOpen(L4_TONGHOP), ["p1", "v1", "v2"]);
+  assert.equal(planDef("b3").subjectCount, 3);
 });

@@ -152,14 +152,14 @@ Mỗi cấp có đề **theo môn** và đề **tổng hợp 4 môn**. Migration
 - Dữ liệu: `src/lib/journey-data.ts` (bài đã nộp, hồ sơ, lộ trình, chủ đề yếu). Giao diện: `src/components/JourneyPipeline.tsx`.
 - Chặng "Vá lỗ hổng" chỉ xong khi đủ buổi luyện VÀ hết chuyên đề yếu (dưới 60%); chặng "Luyện đề theo mức" cần 3 đề và đạt từ 60/100.
 
-## Gói dịch vụ (Mức 1–5, theo Chính sách giá)
+## Gói dịch vụ (theo BRD v1.1 và Chính sách giá)
 
-- Định nghĩa gói, giá, thời hạn, hạn mức Gia sư AI: `src/lib/plans.ts`. **Phải khớp Chính sách giá đã khai với Bộ Công Thương** (test `src/lib/policies.test.ts` so bảng giá trong chính sách với `PLANS`):
-  Mức 1 Nền tảng miễn phí (đề cấp 1 + đề miễn phí, 5 lượt AI/ngày) · Mức 2 Cơ bản 39.000đ/30 ngày: đề luyện **cấp 1–2** mọi môn kể cả tổng hợp, không đề mô phỏng (20 lượt) · Mức 3 Gói theo môn 290.000đ/3 tháng: **mọi cấp và đề mô phỏng của một môn** chọn khi mua, không đề tổng hợp (150 lượt) · Mức 4 Gói trọn bộ 690.000đ/3 tháng: mọi đề (150 lượt) · Mức 5 Gói đồng hành 1.990.000đ/12 tháng: như Trọn bộ + hỗ trợ ưu tiên qua Zalo.
-  Chính sách đã khai chỉ ghi giá và thời hạn, nên quyền lợi từng gói (trường `tier`, `features`) chỉnh được mà không phải sửa chính sách/tờ khai.
-- Quyền = các đơn `paid` có `plan` còn hạn (`accessFrom`, `getAccess` trong `src/lib/entitlement.ts`); tháng tính theo lịch (`planEnd`). Mở đề trả phí theo tầng `basic` / `subject` / `full` (`canOpenPaidTest`, dựa vào `tests.level`, `tests.sim`, `tests.scope`, `tests.subject`); quyền nhiều gói cộng dồn; `plansThatOpen` gợi ý gói ở đề đang khóa. Hoàn tiền (refunded) tự thu hồi quyền.
+- Định nghĩa gói, giá, thời hạn, hạn mức Gia sư AI: `src/lib/plans.ts`. **Phải khớp Chính sách giá đã khai với Bộ Công Thương** (test `src/lib/policies.test.ts` so bảng giá trong chính sách với `PLANS`). Giá niêm yết / giá khai trương (đang bán giá khai trương, `salePriceVnd`):
+  FREE miễn phí (3 lượt AI/ngày) · **B1/B2/B3 Basic 1/2/3 môn** 149k/119k, 249k/199k, 349k/299k, 90 ngày: mọi cấp và đề mô phỏng của các môn **tự chọn** trong Toán, Lý, Hóa, Tiếng Trung, không đề tổng hợp (10 lượt) · **P1 Premium** 899k/699k, 90 ngày: mọi đề (30 lượt) · **V1 VIP Full 6 tháng** 1.900k/1.490k, 180 ngày và **V2 VIP Full 12 tháng** 2.900k/2.290k, 365 ngày: như Premium + hỗ trợ học tập, tư vấn du học (đặt lịch qua Zalo, chưa có trang /vip-support) (100 lượt).
+- Quyền = các đơn `paid` có `plan` còn hạn (`accessFrom`, `getAccess` trong `src/lib/entitlement.ts`). Hết hạn = kích hoạt + số ngày × 24 giờ; mua lại đúng gói (cùng môn) khi còn hạn thì **cộng nối** (`periodsFrom`). Mở đề trả phí theo tầng `subject` / `full` (`canOpenPaidTest`); `plansThatOpen` gợi ý gói ở đề đang khóa. Hoàn tiền (refunded) tự thu hồi quyền. Chặn mua gói hạng thấp hơn khi gói hạng cao còn hạn (`blockLowerPurchase`). Nâng cấp có quy đổi giá trị còn lại (BRD 10.3) chưa làm: tạm xử lý tay qua Zalo.
+- Trang `/bang-gia` (chọn môn bằng `SubjectPicker`), mua gói `buyPlanAction` (giá lấy ở server; đơn lưu `amount_vnd` = số tiền phải trả, `list_price_vnd`, `plan_subjects`). **Cần chạy migration `0021_brd_packages.sql`** (đổi mã gói cũ sang b1/p1/v2, thêm `plan_subjects`, `list_price_vnd`).
 - Không bán đề lẻ; người đã mua lẻ trước đây vẫn giữ quyền (đơn `test_id` đã paid).
-- Trang `/bang-gia`, mua gói `buyPlanAction` (Gói theo môn gửi kèm môn). **Cần chạy migration `0018_plans_policy.sql`** (cột `orders.plan`, `orders.plan_subject`, `profiles.terms_accepted_at`, `profiles.marketing_opt_in`; thay cho 0017).
+- Migration `0018_plans_policy.sql` (đã chạy): `orders.plan`, `profiles.terms_accepted_at`, `profiles.marketing_opt_in`.
 
 
 ## Chính sách và tờ khai Bộ Công Thương

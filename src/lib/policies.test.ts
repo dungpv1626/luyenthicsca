@@ -11,16 +11,17 @@ test("đủ 9 văn bản chính sách, mỗi văn bản một đường dẫn ri
   for (const p of POLICIES) assert.ok(p.blocks.length > 0, p.slug);
 });
 
-test("Chính sách giá trên website khớp đúng giá và thời hạn đang bán", () => {
+test("Chính sách giá trên website khớp đúng giá niêm yết, giá khai trương và thời hạn đang bán", () => {
   const table = POLICIES.find((p) => p.slug === "chinh-sach-gia")!.blocks.find((b) => b.t === "table");
   assert.ok(table && table.t === "table");
   const rows = table.rows.slice(1); // bỏ dòng tiêu đề
   assert.equal(rows.length, PLANS.length);
-  rows.forEach(([name, price, duration], i) => {
+  rows.forEach(([name, list, sale, duration], i) => {
     const p = PLANS[i];
-    assert.ok(name.startsWith(`Mức ${p.level}`), `${name} ↔ Mức ${p.level}`);
-    assert.equal(num(price), p.priceVnd, name);
-    assert.equal(duration.replace(/^0/, ""), p.durationLabel.replace(/^0/, ""), name);
+    assert.ok(name.startsWith(`${p.code} – `), `${name} ↔ ${p.code}`);
+    assert.equal(num(list), p.priceVnd, name);
+    assert.equal(num(sale), p.salePriceVnd ?? p.priceVnd, name);
+    assert.equal(duration, p.durationLabel, name);
   });
 });
 

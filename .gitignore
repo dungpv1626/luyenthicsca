@@ -10,3 +10,7 @@ next-env.d.ts
 .env.production
 .env.production.bak
 .env.local.bak
+
+# Tài liệu nội bộ, không đưa lên repo công khai
+BRD_*.docx
+Phieu_thong_tin_Mau_01_*.docx

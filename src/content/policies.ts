@@ -448,35 +448,61 @@ export const POLICIES: Policy[] = [
     "rows": [
      [
       "Gói dịch vụ",
-      "Giá (VNĐ)",
+      "Giá niêm yết (VNĐ)",
+      "Giá khai trương (VNĐ)",
       "Thời hạn sử dụng"
      ],
      [
-      "Mức 1 – Nền tảng",
+      "FREE – Tài khoản miễn phí",
+      "Miễn phí",
       "Miễn phí",
       "Không giới hạn"
      ],
      [
-      "Mức 2 – Cơ bản",
-      "39.000",
-      "30 ngày"
+      "B1 – Basic 1 môn",
+      "149.000",
+      "119.000",
+      "90 ngày"
      ],
      [
-      "Mức 3 – Gói theo môn",
-      "290.000",
-      "03 tháng"
+      "B2 – Basic 2 môn",
+      "249.000",
+      "199.000",
+      "90 ngày"
      ],
      [
-      "Mức 4 – Gói trọn bộ",
-      "690.000",
-      "03 tháng"
+      "B3 – Basic 3 môn",
+      "349.000",
+      "299.000",
+      "90 ngày"
      ],
      [
-      "Mức 5 – Gói đồng hành",
-      "1.990.000",
-      "12 tháng"
+      "P1 – Premium",
+      "899.000",
+      "699.000",
+      "90 ngày"
+     ],
+     [
+      "V1 – VIP Full 6 tháng",
+      "1.900.000",
+      "1.490.000",
+      "180 ngày"
+     ],
+     [
+      "V2 – VIP Full 12 tháng",
+      "2.900.000",
+      "2.290.000",
+      "365 ngày"
      ]
     ]
+   },
+   {
+    "t": "p",
+    "text": "Gói Basic mở các môn do người dùng tự chọn khi mua (1, 2 hoặc 3 môn trong Toán học, Vật lý, Hóa học, Tiếng Trung chuyên ngành). Gói Premium và VIP Full mở toàn bộ các môn. Thời hạn tính từ thời điểm gói được kích hoạt, mỗi ngày 24 giờ theo giờ Việt Nam; mua lại đúng gói đang dùng khi còn hạn thì thời hạn mới được cộng nối sau ngày hết hạn hiện tại."
+   },
+   {
+    "t": "p",
+    "text": "Giá khai trương là giá ưu đãi áp dụng trong thời gian chương trình khai trương được thông báo trên website; hết chương trình, giá áp dụng là giá niêm yết. Số tiền phải thanh toán của từng đơn hàng được ghi nhận tại thời điểm đặt mua và không thay đổi khi giá điều chỉnh sau đó."
    },
    {
     "t": "p",
@@ -710,7 +736,7 @@ export const POLICIES: Policy[] = [
    },
    {
     "t": "p",
-    "text": "Mỗi gói có thời hạn sử dụng nêu tại Chính sách giá (ví dụ 03 tháng). Hết thời hạn, quyền truy cập các tính năng của gói chấm dứt; dữ liệu học tập được lưu theo Chính sách bảo mật. Không bảo lưu thời hạn nếu không có lỗi từ phía chúng tôi."
+    "text": "Mỗi gói có thời hạn sử dụng nêu tại Chính sách giá (ví dụ 90 ngày). Hết thời hạn, quyền truy cập các tính năng của gói chấm dứt; dữ liệu học tập được lưu theo Chính sách bảo mật. Không bảo lưu thời hạn nếu không có lỗi từ phía chúng tôi."
    },
    {
     "t": "h",
@@ -789,7 +815,7 @@ export const POLICIES: Policy[] = [
    },
    {
     "t": "p",
-    "text": "Áp dụng cho các gói dịch vụ trả phí (Mức 2 – Cơ bản, Mức 3 – Gói theo môn, Mức 4 – Gói trọn bộ, Mức 5 – Gói đồng hành) trên luyenthicsca.edu.vn."
+    "text": "Áp dụng cho các gói dịch vụ trả phí (B1, B2, B3 – Basic 1, 2, 3 môn; P1 – Premium; V1, V2 – VIP Full 6 tháng, 12 tháng) trên luyenthicsca.edu.vn."
    },
    {
     "t": "h",

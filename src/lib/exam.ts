@@ -72,7 +72,7 @@ export async function createAttempt(p: {
   return data.id as string;
 }
 
-/** Đề miễn phí; hoặc gói còn hạn mở được đề này (theo tầng: Cơ bản / Gói theo môn / Trọn bộ, xem canOpenPaidTest); hoặc đã mua lẻ trước đây → được làm bài. */
+/** Đề miễn phí; hoặc gói còn hạn mở được đề này (Basic theo môn đã chọn / Premium, VIP mở tất cả, xem canOpenPaidTest); hoặc đã mua lẻ trước đây → được làm bài. */
 export async function canAccessTest(userId: string, test: { id: string; price_vnd: number; scope?: string | null; subject?: string | null; level?: number | null; sim?: boolean | null }) {
   if (test.price_vnd === 0) return true;
   let t = test;

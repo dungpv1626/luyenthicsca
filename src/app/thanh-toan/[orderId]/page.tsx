@@ -16,7 +16,7 @@ export default async function Page({ params }: { params: Promise<{ orderId: stri
   if (!o) notFound();
   const paid = o.status === "paid";
   const title = o.plan && isPaidPlan(o.plan)
-    ? `${planLabel(o.plan, o.plan_subject, (s) => SUBJECTS[s as Subject]?.split(" (")[0] ?? s)} · ${planDef(o.plan).durationLabel}`
+    ? `${planLabel(o.plan, o.plan_subjects, (s) => SUBJECTS[s as Subject]?.split(" (")[0] ?? s)} · ${planDef(o.plan).durationLabel}`
     : ((o.tests as { title: string } | null)?.title ?? (o.courses as { title: string } | null)?.title);
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-3 py-1.5"><dt className="text-muted">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>;
 
