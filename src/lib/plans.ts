@@ -96,7 +96,8 @@ export function pickSubjects(plan: PlanKey, raw: unknown[]): PlanSubject[] | nul
 export const planLabel = (k: PlanKey, subjects?: string[] | null, subjectName?: (s: string) => string) =>
   `${planDef(k).name}${subjects?.length ? ` (${subjects.map((s) => (subjectName ? subjectName(s) : s)).join(", ")})` : ""}`;
 
-export type PlanOrder = { plan: string | null; plan_subjects?: string[] | null; status: string; paid_at: string | null };
+/** Đơn mua gói. id / amount_vnd dùng để tính quy đổi khi nâng cấp; ended_at = gói kết thúc sớm vì đã nâng cấp lên gói khác. */
+export type PlanOrder = { id?: string; plan: string | null; plan_subjects?: string[] | null; status: string; paid_at: string | null; amount_vnd?: number | null; ended_at?: string | null };
 export type Access = {
   /** Gói hạng cao nhất đang hiệu lực (để hiển thị) và thời điểm hết hạn của nó. */
   plan: PlanKey; endsAt: string | null;
@@ -109,17 +110,20 @@ export type Access = {
   tutorPerDay: number;
 };
 
-/** Một kỳ sử dụng của đơn đã thanh toán, sau khi cộng nối: mua lại đúng gói (cùng các môn) khi còn hạn thì kỳ mới bắt đầu ở cuối kỳ cũ (BRD 10.2). */
-export type Period = { plan: PaidPlan; subjects: PlanSubject[]; start: Date; end: Date };
+/** Một kỳ sử dụng của đơn đã thanh toán, sau khi cộng nối: mua lại đúng gói (cùng các môn) khi còn hạn thì kỳ mới bắt đầu ở cuối kỳ cũ (BRD 10.2).
+ *  Đơn đã bị thay bằng gói cao hơn (ended_at) kết thúc tại thời điểm đó. */
+export type Period = { plan: PaidPlan; subjects: PlanSubject[]; start: Date; end: Date; orderId?: string; amount: number };
 export function periodsFrom(orders: PlanOrder[]): Period[] {
   const paid = orders.filter((o) => o.status === "paid" && o.paid_at && isPaidPlan(o.plan)).sort((a, b) => Date.parse(a.paid_at!) - Date.parse(b.paid_at!));
   const lastEnd = new Map<string, number>(), out: Period[] = [];
   for (const o of paid) {
     const plan = o.plan as PaidPlan, subjects = PLAN_SUBJECTS.filter((s) => o.plan_subjects?.includes(s));
     const key = `${plan}:${subjects.join(",")}`;
-    const start = Math.max(Date.parse(o.paid_at!), lastEnd.get(key) ?? 0), end = start + planDef(plan).days * 86400000;
+    const start = Math.max(Date.parse(o.paid_at!), lastEnd.get(key) ?? 0);
+    let end = start + planDef(plan).days * 86400000;
+    if (o.ended_at) end = Math.max(start, Math.min(end, Date.parse(o.ended_at)));
     lastEnd.set(key, end);
-    out.push({ plan, subjects, start: new Date(start), end: new Date(end) });
+    out.push({ plan, subjects, start: new Date(start), end: new Date(end), orderId: o.id, amount: Math.max(0, o.amount_vnd ?? 0) });
   }
   return out;
 }
@@ -179,4 +183,47 @@ export function plansThatOpen(t: PaidTest): PaidPlan[] {
 export function blockLowerPurchase(a: Access, plan: PaidPlan): string | null {
   if (a.plan === "free" || rank(plan) >= rank(a.plan)) return null;
   return `Bạn đang dùng gói ${planDef(a.plan).name} (hạng cao hơn) còn hạn, nên không mua được gói ${planDef(plan).name}. Bạn có thể gia hạn hoặc nâng cấp gói đang dùng.`;
+}
+
+// ---------- Nâng cấp gói (BRD 10.3) ----------
+/** Số tiền tối thiểu của đơn nâng cấp (BRD 10.3, đề xuất). */
+export const MIN_UPGRADE_VND = 10000;
+export type Quote = {
+  type: "new" | "renew" | "upgrade";
+  /** Giá gói mới lúc này (giá khai trương nếu đang áp dụng). */
+  price: number;
+  /** Giá trị còn lại quy đổi từ các gói cũ (chỉ khi nâng cấp). */
+  credit: number;
+  /** Số tiền phải trả. */
+  payable: number;
+  /** Các đơn gói cũ sẽ kết thúc ngay khi đơn nâng cấp được kích hoạt. */
+  endOrders: string[];
+  /** Gói cũ được quy đổi (để hiển thị). */
+  from: PaidPlan | null;
+};
+
+/**
+ * Báo giá khi mua `plan`:
+ * - đúng gói đang dùng (cùng môn với Basic) → gia hạn cộng nối, trả đủ giá;
+ * - đang có gói hạng thấp hơn còn hạn → nâng cấp: trừ giá trị còn lại của mọi kỳ còn lại (kể cả kỳ cộng nối chưa tới) của các gói hạng thấp hơn
+ *   = số tiền thực trả × số ngày còn lại (làm tròn xuống) / tổng số ngày; gói tặng (0đ) không quy đổi.
+ *   Phải trả = giá gói mới − giá trị còn lại, làm tròn lên bội 1.000đ, tối thiểu MIN_UPGRADE_VND. Gói mới chạy đủ thời hạn từ lúc kích hoạt.
+ * Gói hạng thấp hơn khi đang có gói hạng cao hơn bị chặn riêng (blockLowerPurchase).
+ */
+export function quotePurchase(orders: PlanOrder[], plan: PaidPlan, subjects: PlanSubject[] = [], now = new Date(), price = chargeOf(planDef(plan))): Quote {
+  const t = now.getTime(), DAY = 86400000;
+  const live = periodsFrom(orders).filter((p) => p.end.getTime() > t);
+  const sameKey = (p: Period) => p.plan === plan && p.subjects.join(",") === PLAN_SUBJECTS.filter((s) => subjects.includes(s)).join(",");
+  const base: Quote = { type: live.some(sameKey) ? "renew" : "new", price, credit: 0, payable: price, endOrders: [], from: null };
+  const lower = live.filter((p) => rank(p.plan) < rank(plan));
+  if (!lower.length) return base;
+  let credit = 0;
+  for (const p of lower) {
+    const total = planDef(p.plan).days;
+    const left = Math.min(total, Math.floor((p.end.getTime() - Math.max(t, p.start.getTime())) / DAY));
+    if (p.amount > 0 && left > 0) credit += Math.floor((p.amount * left) / total);
+  }
+  const from = lower.reduce((a, p) => (rank(p.plan) > rank(a) ? p.plan : a), lower[0].plan);
+  const payable = Math.max(MIN_UPGRADE_VND, Math.ceil((price - credit) / 1000) * 1000);
+  return { type: "upgrade", price, credit, payable, endOrders: [...new Set(lower.map((p) => p.orderId).filter((x): x is string => !!x))], from };
 }

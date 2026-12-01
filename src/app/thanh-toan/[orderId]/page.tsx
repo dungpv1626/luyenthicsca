@@ -28,6 +28,8 @@ export default async function Page({ params }: { params: Promise<{ orderId: stri
       <h1 className="work-title">Thanh toán đơn hàng</h1>
       <p>{title}</p>
       <p className="text-3xl font-extrabold text-brand-text">{vnd(o.amount_vnd)}</p>
+      {o.order_type === "upgrade" && o.credit_vnd > 0 && <p className="text-sm text-success">Nâng cấp: đã trừ <b>{vnd(o.credit_vnd)}</b> giá trị còn lại của gói cũ. Gói mới chạy đủ thời hạn từ lúc kích hoạt; gói cũ kết thúc khi đó.</p>}
+      {o.order_type === "renew" && <p className="text-sm text-muted">Gia hạn: thời gian được cộng nối sau ngày hết hạn hiện tại.</p>}
       <p className="text-xs text-muted">Giá đã bao gồm VAT. Xem <Link href="/chinh-sach-gia" className="underline">Chính sách giá</Link> và <Link href="/chinh-sach-hoan-tien" className="underline">Chính sách hoàn tiền</Link>.</p>
       {paid ? (
         <>

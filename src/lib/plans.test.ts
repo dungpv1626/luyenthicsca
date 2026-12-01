@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessFrom, blockLowerPurchase, canOpenPaidTest, chargeOf, daysLeft, hasPaidAccess, isPaidPlan, periodsFrom, pickSubjects, PLANS, planDef, planLabel, plansThatOpen, type PaidTest } from "./plans.ts";
+import { MIN_UPGRADE_VND, accessFrom, blockLowerPurchase, quotePurchase, canOpenPaidTest, chargeOf, daysLeft, hasPaidAccess, isPaidPlan, periodsFrom, pickSubjects, PLANS, planDef, planLabel, plansThatOpen, type PaidTest } from "./plans.ts";
 
 const now = new Date("2026-12-01T03:00:00Z"); // 10:00 giờ Việt Nam
 const paid = (plan: string, at: string, subjects: string[] | null = null, status = "paid") => ({ plan, status, paid_at: at, plan_subjects: subjects });
@@ -89,4 +89,44 @@ test("gợi ý gói mở đề đang khóa khớp quy tắc mở đề", () => {
   assert.deepEqual(plansThatOpen(SIM_LY), ["b1", "b2", "b3", "p1", "v1", "v2"]);
   assert.deepEqual(plansThatOpen(L4_TONGHOP), ["p1", "v1", "v2"]);
   assert.equal(planDef("b3").subjectCount, 3);
+});
+
+const ago = (d: number) => new Date(now.getTime() - d * 86400000).toISOString();
+const order = (id: string, plan: string, at: string, amount: number, subjects: string[] | null = null, ended_at: string | null = null) => ({ id, plan, status: "paid", paid_at: at, amount_vnd: amount, plan_subjects: subjects, ended_at });
+
+test("nâng cấp theo ví dụ BRD 10.3: Premium 699k dùng 30 ngày còn 60 → quy đổi 466k (test 14, 25)", () => {
+  const q = quotePurchase([order("o1", "p1", ago(30), 699000)], "v1", [], now, 1900000);
+  assert.equal(q.type, "upgrade"); assert.equal(q.credit, 466000); assert.equal(q.payable, 1434000);
+  assert.deepEqual(q.endOrders, ["o1"]); assert.equal(q.from, "p1");
+  // với giá khai trương hiện hành của VIP 6 tháng
+  assert.equal(quotePurchase([order("o1", "p1", ago(30), 699000)], "v1", [], now).payable, 1490000 - 466000);
+});
+
+test("nâng cấp: làm tròn ngày xuống, tiền lên bội 1.000đ, tối thiểu 10.000đ; gói tặng 0đ không quy đổi", () => {
+  // Basic 1 môn 119k, dùng 10,5 ngày → còn 79 ngày (làm tròn xuống): 119000×79/90 = 104455
+  const q = quotePurchase([order("o1", "b1", new Date(now.getTime() - 10.5 * 86400000).toISOString(), 119000, ["math"])], "b2", ["math", "physics"], now);
+  assert.equal(q.credit, 104455); assert.equal(q.payable, 95000); // 199000 − 104455 = 94545 → 95.000
+  // VIP 6 tháng 1.490k dùng 1 ngày → còn 179/180 = 1.481.722đ; lên VIP 12 tháng 2.290k → 808.278 → 809.000đ
+  assert.equal(quotePurchase([order("o1", "v1", ago(1), 1490000)], "v2", [], now).payable, 809000);
+  assert.equal(quotePurchase([order("o1", "p1", ago(0), 899000)], "b1", ["math"], now).type, "new", "gói thấp hơn không phải nâng cấp (bị chặn riêng)");
+  const gift = quotePurchase([order("t1", "b1", ago(5), 0, ["math"])], "p1", [], now);
+  assert.equal(gift.credit, 0); assert.equal(gift.payable, 699000); assert.deepEqual(gift.endOrders, ["t1"], "gói tặng vẫn kết thúc khi nâng cấp");
+  const tiny = quotePurchase([order("o1", "p1", ago(0), 899000)], "v1", [], now, 900000);
+  assert.equal(tiny.payable, MIN_UPGRADE_VND, "quy đổi gần bằng giá mới → tối thiểu 10.000đ");
+});
+
+test("nâng cấp tính cả kỳ cộng nối chưa tới; gia hạn đúng gói trả đủ giá", () => {
+  const stacked = [order("o1", "b1", ago(80), 119000, ["math"]), order("o2", "b1", ago(1), 119000, ["math"])];
+  const q = quotePurchase(stacked, "p1", [], now);
+  // o1 còn 10 ngày → 13222; o2 chưa bắt đầu, còn đủ 90 ngày → 119000
+  assert.equal(q.credit, Math.floor(119000 * 10 / 90) + 119000); assert.deepEqual(q.endOrders.sort(), ["o1", "o2"]);
+  const r = quotePurchase(stacked, "b1", ["math"], now);
+  assert.equal(r.type, "renew"); assert.equal(r.payable, 119000);
+  assert.equal(quotePurchase(stacked, "b1", ["physics"], now).type, "new");
+});
+
+test("gói đã nâng cấp kết thúc ngay lúc đơn mới kích hoạt", () => {
+  const a = accessFrom([order("o1", "b1", ago(30), 119000, ["math"], ago(1)), order("o2", "p1", ago(1), 580000)], now);
+  assert.equal(a.plan, "p1"); assert.equal(a.subjects.math, undefined);
+  assert.equal(accessFrom([order("o1", "b1", ago(30), 119000, ["math"], ago(1))], now).plan, "free");
 });

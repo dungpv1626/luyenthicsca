@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     const { data: ppl } = await db.from("profiles").select("id").or(`full_name.ilike.%${term.replace(/[%,()]/g, "")}%,phone.ilike.%${term.replace(/[^0-9]/g, "") || "x"}%`).limit(50);
     userIds = (ppl ?? []).map((p) => p.id);
   }
-  let list = db.from("orders").select("id, code, plan, plan_subjects, amount_vnd, list_price_vnd, status, created_at, paid_at, payment_ref, tests(title), courses(title), profiles(full_name, phone)").order("created_at", { ascending: false }).limit(200);
+  let list = db.from("orders").select("id, code, plan, plan_subjects, amount_vnd, list_price_vnd, order_type, credit_vnd, ended_at, status, created_at, paid_at, payment_ref, tests(title), courses(title), profiles(full_name, phone)").order("created_at", { ascending: false }).limit(200);
   if (st) list = list.eq("status", st);
   if (term && /^LTC/i.test(term)) list = list.ilike("code", `%${term.toUpperCase()}%`);
   if (userIds) list = list.in("user_id", userIds.length ? userIds : ["00000000-0000-0000-0000-000000000000"]);
@@ -107,6 +107,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               <div className="min-w-0 flex-1 basis-72">
                 <p className="font-medium">{o.plan && isPaidPlan(o.plan) ? `${planLabel(o.plan, o.plan_subjects, subjectName)} · ${planDef(o.plan).durationLabel}` : (o.tests as unknown as { title: string } | null)?.title ?? (o.courses as unknown as { title: string } | null)?.title} <span className="font-mono text-muted">{o.code}</span></p>
                 <p className="text-muted">{who?.full_name}{who?.phone ? ` · ${who.phone}` : ""} · tạo {when(o.created_at)}{o.paid_at ? ` · thu ${when(o.paid_at)}` : ""}{o.payment_ref ? ` · GD ${o.payment_ref}` : ""}</p>
+                {(o.order_type !== "new" || o.ended_at) && <p className="text-xs font-semibold text-brand-text">{o.order_type === "upgrade" ? `Nâng cấp, đã trừ ${vnd(o.credit_vnd)}` : o.order_type === "renew" ? "Gia hạn (cộng nối)" : ""}{o.ended_at ? `${o.order_type !== "new" ? " · " : ""}Kết thúc sớm do nâng cấp ${when(o.ended_at)}` : ""}</p>}
                 {ev.length > 0 && <details className="text-xs text-muted"><summary className="cursor-pointer font-semibold text-brand-text">Lịch sử ({ev.length})</summary><ol className="mt-1 space-y-0.5">{ev.map((e, i) => <li key={i}>{when(e.at)}: {ORDER_STATUS[e.from_status as OrderStatus]?.label ?? e.from_status ?? "—"} → <b>{ORDER_STATUS[e.to_status as OrderStatus]?.label ?? e.to_status}</b>{e.note ? ` · ${e.note}` : ""}{e.actor ? " · quản trị" : ""}</li>)}</ol></details>}
               </div>
               <div className="text-right"><b>{vnd(o.amount_vnd)}</b>{o.list_price_vnd && o.list_price_vnd > o.amount_vnd ? <p className="text-xs text-muted line-through">{vnd(o.list_price_vnd)}</p> : null}</div>
