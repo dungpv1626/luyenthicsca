@@ -5,6 +5,7 @@ import { generateReport } from "./ai";
 import { scoreAttempt, type ScoredQuestion } from "./scoring";
 import { QUICK_TEST, SUBJECT_KEYS, type Difficulty, type Subject } from "./constants";
 import { classify, topicByKey, zhTrackOf, type ZhTrack } from "./syllabus";
+import { mixFor, pickPractice, poolAccuracy, type Cand } from "./practice-pick";
 
 function shuffle<T>(a: T[]): T[] {
   const r = [...a];
@@ -15,35 +16,75 @@ function shuffle<T>(a: T[]): T[] {
   return r;
 }
 
-/** Chọn ngẫu nhiên câu hỏi đã duyệt, chia đều theo môn. */
-export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string; module?: string; topicKey?: string; track?: ZhTrack; difficulty?: Difficulty; count: number }) {
+const PAGE = 1000, MAX_PAGES = 12;
+
+/**
+ * Đọc hết câu hỏi khớp bộ lọc theo trang 1.000 dòng (Supabase trả tối đa 1.000 dòng mỗi lần; trước đây chỉ lấy được
+ * 1.000 câu đầu, không ngẫu nhiên, nên chuyên đề lớn chỉ được chọn trong một phần ngân hàng).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- builder của Supabase khó gõ kiểu khi truyền qua hàm
+async function fetchPool<T>(filter: (q: any) => any, cols: string): Promise<T[]> {
   const db = adminDb();
-  const subjects = opts.subjects?.length ? opts.subjects : SUBJECT_KEYS;
-  let q = db.from("questions").select("id, subject").eq("status", "approved").in("subject", subjects);
-  if (opts.topic) q = q.eq("topic", opts.topic);
-  if (opts.module) q = q.eq("module", opts.module);
-  if (opts.difficulty) q = q.eq("difficulty", opts.difficulty);
-  let { data } = await q;
-  // chuyên đề theo đề cương: lọc theo mô-đun trong DB rồi phân loại từng câu (chuyên đề được tính, không lưu)
-  if (opts.topicKey && opts.subjects?.length === 1) {
-    const top = topicByKey(opts.subjects[0], opts.topicKey);
-    if (!top) return [];
-    const { data: rows } = await db.from("questions").select("id, subject, topic, subtopic").eq("status", "approved").eq("subject", opts.subjects[0]).eq("module", top.module).limit(1000);
-    const ok = new Set((rows ?? []).filter((r) => classify(r).topic === opts.topicKey && (!opts.track || zhTrackOf(r.subtopic) === opts.track)).map((r) => r.id));
-    data = (data ?? []).filter((r) => ok.has(r.id));
-  }
-  const pool = shuffle(data ?? []);
-  // round-robin theo môn để bài thi cân bằng
-  const by: Record<string, string[]> = {};
-  for (const r of pool) (by[r.subject] ??= []).push(r.id);
-  const out: string[] = [];
-  while (out.length < opts.count && Object.values(by).some((l) => l.length)) {
-    for (const s of Object.keys(by)) {
-      const id = by[s].pop();
-      if (id && out.length < opts.count) out.push(id);
+  const { count, error } = await filter(db.from("questions").select("id", { count: "exact", head: true }));
+  if (error) throw error;
+  const pages = Math.min(MAX_PAGES, Math.ceil((count ?? 0) / PAGE));
+  const parts = await Promise.all(Array.from({ length: pages }, (_, i) => filter(db.from("questions").select(cols)).order("id").range(i * PAGE, i * PAGE + PAGE - 1)));
+  return parts.flatMap((r: { data: T[] | null; error: unknown }) => { if (r.error) throw r.error; return r.data ?? []; });
+}
+
+/**
+ * Lịch sử làm bài 90 ngày gần nhất (kết quả mới nhất của mỗi câu): answered/wrong để tính độ chính xác trên chuyên đề,
+ * seen = câu làm đúng trong 14 ngày gần đây (ưu tiên tránh lặp).
+ */
+async function practiceHistory(userId: string) {
+  const now = Date.now();
+  const { data } = await adminDb().from("attempts").select("answers, wrong_ids, submitted_at").eq("user_id", userId)
+    .gte("submitted_at", new Date(now - 90 * 86400000).toISOString()).order("submitted_at", { ascending: false }).limit(100);
+  const answered = new Set<string>(), wrong = new Set<string>(), seen = new Set<string>();
+  for (const a of data ?? []) {
+    const bad = new Set((a.wrong_ids ?? []) as string[]);
+    const recent = Date.parse(a.submitted_at) >= now - 14 * 86400000;
+    for (const id of Object.keys((a.answers ?? {}) as Record<string, string>)) {
+      if (answered.has(id)) continue; // đã có kết quả mới hơn
+      answered.add(id);
+      if (bad.has(id)) wrong.add(id); else if (recent) seen.add(id);
     }
   }
-  return out;
+  return { answered, wrong, seen };
+}
+
+/**
+ * Chọn câu hỏi đã duyệt. Nhiều môn thì chia đều theo môn.
+ * `userId` (chỉ buổi luyện tập): ưu tiên câu chưa làm đúng gần đây và, khi không chọn độ khó, chia độ khó theo
+ * độ chính xác của học viên trên chính bể câu này (xem practice-pick.ts). Quick Test, đề ghép thì không truyền.
+ */
+export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string; module?: string; topicKey?: string; track?: ZhTrack; difficulty?: Difficulty; count: number; userId?: string }) {
+  const subjects = opts.subjects?.length ? opts.subjects : SUBJECT_KEYS;
+  type Row = Cand & { topic?: string | null; subtopic?: string | null };
+  const top = opts.topicKey && opts.subjects?.length === 1 ? topicByKey(opts.subjects[0], opts.topicKey) : null;
+  if (opts.topicKey && !top) return [];
+  // chuyên đề theo đề cương: lọc theo mô-đun trong DB rồi phân loại từng câu (chuyên đề được tính, không lưu)
+  const mod = top ? top.module : opts.module;
+  const filter = (q: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    q = q.eq("status", "approved").in("subject", subjects);
+    if (opts.topic) q = q.eq("topic", opts.topic);
+    if (mod) q = q.eq("module", mod);
+    if (opts.difficulty) q = q.eq("difficulty", opts.difficulty);
+    return q;
+  };
+  let pool = await fetchPool<Row>(filter, top ? "id, subject, difficulty, topic, subtopic" : "id, subject, difficulty");
+  if (top) {
+    const memo = new Map<string, boolean>(); // phân loại theo (chủ đề, chủ đề con) một lần, tránh tốn CPU Worker
+    pool = pool.filter((r) => {
+      const k = `${r.topic}|${r.subtopic ?? ""}`;
+      if (!memo.has(k)) memo.set(k, classify({ ...r, topic: r.topic ?? "", subtopic: r.subtopic ?? null }).topic === opts.topicKey && (!opts.track || zhTrackOf(r.subtopic) === opts.track));
+      return memo.get(k)!;
+    });
+  }
+  if (!opts.userId) return pickPractice(pool, { count: opts.count });
+  const h = await practiceHistory(opts.userId);
+  const mix = opts.difficulty ? null : mixFor(poolAccuracy(pool.map((r) => r.id), h.answered, h.wrong));
+  return pickPractice(pool, { count: opts.count, seen: h.seen, mix });
 }
 
 export async function createAttempt(p: {

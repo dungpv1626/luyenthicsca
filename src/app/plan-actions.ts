@@ -73,8 +73,8 @@ export async function startTaskAction(taskId: string) {
   } else if (t.kind === "mini_test") {
     ids = await pickQuestions({ count: t.question_count });
   } else {
-    ids = await pickQuestions({ subjects: subject ? [subject] : undefined, topic: t.topic ?? undefined, count: t.question_count });
-    if (!ids.length && t.topic) ids = await pickQuestions({ subjects: subject ? [subject] : undefined, count: t.question_count });
+    ids = await pickQuestions({ subjects: subject ? [subject] : undefined, topic: t.topic ?? undefined, count: t.question_count, userId: me.id });
+    if (!ids.length && t.topic) ids = await pickQuestions({ subjects: subject ? [subject] : undefined, count: t.question_count, userId: me.id });
   }
   if (!ids.length) redirect("/lo-trinh?error=noquestions");
   const id = await createAttempt({ userId: me.id, kind, title: t.title, questionIds: ids, durationSec: minutes * 60, planTaskId: taskId });

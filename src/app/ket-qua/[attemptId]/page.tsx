@@ -11,6 +11,9 @@ import { reportQuestionAction } from "../../report-actions";
 import { ScoreRing } from "@/components/ScoreRing";
 import { SIM_FORMAT, score100, secondsPerQuestion } from "@/lib/sim";
 import { MODULES, type Subject as SylSubject } from "@/lib/syllabus";
+import { getAccess } from "@/lib/entitlement";
+import { canOpenPaidTest } from "@/lib/plans";
+import { levelInfo } from "@/lib/levels";
 
 export const metadata = { title: "Kết quả bài thi" };
 
@@ -45,6 +48,19 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   // kết quả theo mô-đun đề cương (chỉ đề mô phỏng)
   const modRows = simKey ? MODULES[simKey as SylSubject].map((m) => { const items = review.filter((q) => (q as { module?: string | null }).module === m.key); const ok = items.filter((q) => ans[q.id] === q.correct_answer).length; return { m, total: items.length, ok, pct: items.length ? Math.round((ok / items.length) * 100) : 0 }; }).filter((r) => r.total > 0) : [];
   const weakMod = [...modRows].sort((a, b) => a.pct - b.pct)[0];
+  // Gợi ý bước tiếp sau buổi luyện tập một môn: làm tốt → đề theo mức cao hơn (mở được thì làm ngay, chưa thì xem gói).
+  const practiceSubj = att.kind === "practice" && !insufficient && review.length > 0 && new Set(review.map((q) => q.subject)).size === 1 ? (review[0].subject as Subject) : null;
+  const practicePct = review.length ? Math.round((nRight / review.length) * 100) : 0;
+  let nextTest: { id: string; title: string; level: number; open: boolean } | null = null;
+  if (practiceSubj && practicePct >= 70) {
+    const { data: lv } = await db.from("tests").select("id, title, level, scope, subject, sim").eq("is_published", true).eq("scope", "subject").eq("subject", practiceSubj).gte("level", 2).eq("sim", false).order("level").order("set_no");
+    if (lv?.length) {
+      const { data: done } = await db.from("attempts").select("test_id").eq("user_id", me.id).not("submitted_at", "is", null).in("test_id", lv.map((t) => t.id));
+      const doneIds = new Set((done ?? []).map((d) => d.test_id));
+      const t = lv.find((x) => !doneIds.has(x.id));
+      if (t) nextTest = { id: t.id, title: t.title, level: t.level!, open: canOpenPaidTest(await getAccess(me.id), t) };
+    }
+  }
   const topicLabel = (k: string) => `${SUBJECTS[k.split("|")[0] as Subject]} – ${k.split("|")[1]}`;
 
   return (
@@ -69,6 +85,27 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {nNeed > 0 && <a href="#xem-lai" className="btn-outline">Xem lại câu sai ↓</a>}
         </div>
       </div>
+
+      {practiceSubj && (
+        <section className={`card flex flex-wrap items-center justify-between gap-3 ${practicePct >= 70 ? "!border-brand/30 bg-gradient-to-br from-brand-soft/70 to-surface" : ""}`} aria-label="Bước tiếp theo">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="eyebrow">Bước tiếp theo</p>
+            {practicePct >= 70 && nextTest ? (
+              <p className="mt-1 text-sm">Bạn đúng <b>{nRight}/{review.length}</b> câu {SUBJECTS[practiceSubj]}. Thử <b>đề Mức {nextTest.level} – {levelInfo(nextTest.level)?.name}</b> để kiểm tra ở mức khó hơn, đủ thời gian như thi thật.{!nextTest.open && " Đề này thuộc các gói trả phí."}</p>
+            ) : practicePct >= 70 ? (
+              <p className="mt-1 text-sm">Bạn đúng <b>{nRight}/{review.length}</b> câu. Chuyển sang chuyên đề khác hoặc làm đề mô phỏng để kiểm tra tổng thể.</p>
+            ) : (
+              <p className="mt-1 text-sm">Bạn đúng <b>{nRight}/{review.length}</b> câu. Xem lại lời giải các câu sai bên dưới rồi luyện thêm một buổi; hệ thống sẽ chọn câu mới và nhiều câu vừa sức hơn.</p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {practicePct >= 70 && nextTest ? (nextTest.open
+              ? <Link href={`/thi-thu/${nextTest.id}`} className="btn">Làm đề Mức {nextTest.level}</Link>
+              : <><Link href="/bang-gia" className="btn">Xem gói mở đề Mức {nextTest.level}</Link><Link href={`/thi-thu/${nextTest.id}`} className="btn-outline">Xem đề</Link></>)
+              : <Link href={`/luyen-tap?subject=${practiceSubj}`} className="btn">Luyện tiếp {SUBJECTS[practiceSubj].split(" (")[0]}</Link>}
+          </div>
+        </section>
+      )}
 
       {simKey && modRows.length > 0 && (
         <div className="card">

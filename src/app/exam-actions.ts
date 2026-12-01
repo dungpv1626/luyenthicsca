@@ -36,6 +36,7 @@ export async function startPracticeAction(fd: FormData) {
         topicKey: /^[a-z_]{2,24}$/.test(topicKey) ? topicKey : undefined,
         track,
         count,
+        userId: me.id,
       });
   if (!ids.length) redirect("/luyen-tap?error=empty");
   const id = await createAttempt({ userId: me.id, kind: "practice", title: wrongMode ? "Luyện lại câu đã sai" : "Luyện tập", questionIds: ids, durationSec: ids.length * 90 });

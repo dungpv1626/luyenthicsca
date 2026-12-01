@@ -65,7 +65,7 @@ Nhánh làm việc và triển khai: `claude/serene-turing-cvhqs0` (cũng là nh
 2. Thiết lập SePay webhook (nếu chưa) và chuyển thử một khoản nhỏ để kiểm tra kích hoạt tự động.
 3. Chạy thử đầu cuối góp ý sửa khuôn: một góp ý nhỏ, xem log Actions, câu trước/sau, số câu ảnh hưởng (nếu “giữ nguyên vì sửa tay” gần bằng tổng thì `packVariant` lệch dữ liệu cũ), thử Áp dụng và Hoàn tác.
 4. Phần BRD còn lại: giới hạn suất giá khai trương (cần người dùng chốt số suất / ngày kết thúc), mã giảm giá, nhắc hạn qua email, hạn mức AI theo tháng, đính kèm tài liệu VIP (kho riêng có nhật ký truy cập), giới hạn 2 thiết bị, dashboard doanh thu + xuất Excel, đổi môn Basic, hóa đơn điện tử.
-5. `pickQuestions` (`src/lib/exam.ts`) chỉ lấy tối đa 1.000 câu làm “bể” chọn ngẫu nhiên (giới hạn API): nên chuyển sang chọn ngẫu nhiên trong DB nếu ngân hàng lớn.
+5. `pickQuestions` (`src/lib/exam.ts`) đã đọc đủ bể câu theo trang 1.000 dòng (tối đa 12.000 câu, `fetchPool`); nếu ngân hàng vượt mức này nên chuyển sang chọn ngẫu nhiên trong DB. Luyện tập chọn câu theo `src/lib/practice-pick.ts` (ưu tiên câu chưa làm đúng 14 ngày, tỉ lệ độ khó theo độ chính xác).
 6. Cập nhật sổ tay giáo viên + PDF (thêm Kiểm tra mẫu lô, góp ý khuôn).
 7. Việc của người dùng: nộp lại phiếu Mẫu 01 v5 (đã đổi giá); giá khai trương là khuyến mại, cần thời hạn và có thể phải thông báo Sở Công Thương; hỏi pháp lý về “tư vấn du học” (Mẫu 01 ghi “Không”) và chuyển dữ liệu ra nước ngoài (Supabase ở Pháp, Anthropic ở Mỹ); cân nhắc chuyển repo sang private (repo công khai đã có phiếu Mẫu 01 v3/v4 ở commit a668618); chỉ gắn biểu tượng Bộ Công Thương sau khi có link online.gov.vn.
 
