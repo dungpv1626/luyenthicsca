@@ -38,6 +38,7 @@ export const ADMIN_AREAS = {
   schools: ["super_admin", "content_manager", "sales"],
   academy: ["super_admin", "content_manager"],
   leads: ["super_admin", "sales"],
+  vip: ["super_admin", "sales"],
   content: ["super_admin", "content_manager"],
   analytics: ["super_admin", "content_manager", "sales"],
   dashboard: ["super_admin", "content_manager", "academic_reviewer", "sales"],

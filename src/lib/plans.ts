@@ -74,7 +74,7 @@ export const PLANS: PlanDef[] = [
 ];
 
 /** Ghi chú bắt buộc ở trang mua VIP (BRD 12.1). */
-export const VIP_DISCLAIMER = "Tư vấn hồ sơ du học là hỗ trợ và hướng dẫn, không cam kết được nhận học bổng, trúng tuyển hay được cấp thị thực. Mỗi buổi tư vấn 30–45 phút, đặt lịch qua Zalo; buổi chưa dùng hết hạn cùng gói.";
+export const VIP_DISCLAIMER = "Tư vấn hồ sơ du học là hỗ trợ và hướng dẫn, không cam kết được nhận học bổng, trúng tuyển hay được cấp thị thực. Mỗi buổi tư vấn 30–45 phút, đặt lịch tại trang Hỗ trợ VIP (hoặc Zalo); buổi chưa dùng hết hạn cùng gói.";
 
 export const planDef = (k: PlanKey) => PLANS.find((p) => p.key === k)!;
 /** Số tiền phải trả khi mua lúc này (giá khai trương nếu đang áp dụng). */

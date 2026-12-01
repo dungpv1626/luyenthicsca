@@ -161,12 +161,18 @@ Mỗi cấp có đề **theo môn** và đề **tổng hợp 4 môn**. Migration
 ## Gói dịch vụ (theo BRD v1.1 và Chính sách giá)
 
 - Định nghĩa gói, giá, thời hạn, hạn mức Gia sư AI: `src/lib/plans.ts`. **Phải khớp Chính sách giá đã khai với Bộ Công Thương** (test `src/lib/policies.test.ts` so bảng giá trong chính sách với `PLANS`). Giá niêm yết / giá khai trương (đang bán giá khai trương, `salePriceVnd`):
-  FREE miễn phí (3 lượt AI/ngày) · **B1/B2/B3 Basic 1/2/3 môn** 149k/119k, 249k/199k, 349k/299k, 90 ngày: mọi cấp và đề mô phỏng của các môn **tự chọn** trong Toán, Lý, Hóa, Tiếng Trung, không đề tổng hợp (10 lượt) · **P1 Premium** 899k/699k, 90 ngày: mọi đề (30 lượt) · **V1 VIP Full 6 tháng** 1.900k/1.490k, 180 ngày và **V2 VIP Full 12 tháng** 2.900k/2.290k, 365 ngày: như Premium + hỗ trợ học tập, tư vấn du học (đặt lịch qua Zalo, chưa có trang /vip-support) (100 lượt).
+  FREE miễn phí (3 lượt AI/ngày) · **B1/B2/B3 Basic 1/2/3 môn** 149k/119k, 249k/199k, 349k/299k, 90 ngày: mọi cấp và đề mô phỏng của các môn **tự chọn** trong Toán, Lý, Hóa, Tiếng Trung, không đề tổng hợp (10 lượt) · **P1 Premium** 899k/699k, 90 ngày: mọi đề (30 lượt) · **V1 VIP Full 6 tháng** 1.900k/1.490k, 180 ngày và **V2 VIP Full 12 tháng** 2.900k/2.290k, 365 ngày: như Premium + hỗ trợ học tập, tư vấn du học (trang `/vip-support`) (100 lượt).
 - Quyền = các đơn `paid` có `plan` còn hạn (`accessFrom`, `getAccess` trong `src/lib/entitlement.ts`). Hết hạn = kích hoạt + số ngày × 24 giờ; mua lại đúng gói (cùng môn) khi còn hạn thì **cộng nối** (`periodsFrom`). Mở đề trả phí theo tầng `subject` / `full` (`canOpenPaidTest`); `plansThatOpen` gợi ý gói ở đề đang khóa. Hoàn tiền (refunded) tự thu hồi quyền. Chặn mua gói hạng thấp hơn khi gói hạng cao còn hạn (`blockLowerPurchase`). **Nâng cấp có quy đổi** (BRD 10.3, `quotePurchase`, **cần migration `0023_plan_upgrade.sql`**): đang có gói hạng thấp hơn thì đơn mới là `upgrade`, trừ giá trị còn lại = số tiền thực trả × số ngày còn lại (làm tròn xuống) / tổng số ngày, tính cả kỳ cộng nối chưa tới; phải trả làm tròn lên bội 1.000đ, tối thiểu 10.000đ; gói tặng 0đ không quy đổi. Đơn lưu `order_type`, `credit_vnd`, `credit_from`; khi đơn được kích hoạt, `markOrderPaid` đặt `ended_at` cho các đơn cũ (quyền dừng ngay). Chỉ giữ một đơn nâng cấp chưa thanh toán.
 - Trang `/bang-gia` (chọn môn bằng `SubjectPicker`), mua gói `buyPlanAction` (giá lấy ở server; đơn lưu `amount_vnd` = số tiền phải trả, `list_price_vnd`, `plan_subjects`). **Cần chạy migration `0021_brd_packages.sql`** (đổi mã gói cũ sang b1/p1/v2, thêm `plan_subjects`, `list_price_vnd`).
 - Không bán đề lẻ; người đã mua lẻ trước đây vẫn giữ quyền (đơn `test_id` đã paid).
 - Migration `0018_plans_policy.sql` (đã chạy): `orders.plan`, `profiles.terms_accepted_at`, `profiles.marketing_opt_in`.
 
+
+## Hỗ trợ VIP (BRD mục 12)
+
+Migration `0024_vip_support.sql` (đã chạy). Học viên gói V1/V2 còn hạn vào `/vip-support` (menu tài khoản → Hỗ trợ VIP): gửi yêu cầu theo 6 loại SUP01–06 kèm khung giờ mong muốn, trao đổi với nhân viên, xem số buổi tư vấn còn lại, đánh giá khi đã xử lý. Hết hạn VIP thì xem được yêu cầu cũ nhưng không gửi mới.
+- Định mức (`src/lib/vip.ts`, có test): V1 = 2 buổi lộ trình, 1 định hướng du học, 1 rà soát hồ sơ; V2 = 4, 2, 1. Gia hạn cùng loại cộng đủ định mức; nâng cấp V1 → V2 cộng phần chênh lệch, giữ buổi đã dùng; buổi chưa dùng hết hạn cùng gói.
+- Nhân viên (vai trò Quản trị cấp cao, Tư vấn / Kinh doanh) ở Admin → Hỗ trợ VIP: trả lời, đổi trạng thái (Mới gửi → Đã phân công → Đang xử lý → Chờ học viên → Đã xử lý → Đã đóng), nhận phụ trách, ghi nhận buổi tư vấn đã dùng (chặn khi hết buổi hoặc hết hạn VIP). Lịch tư vấn xác nhận thủ công. Chưa có đính kèm tài liệu (gửi qua Zalo).
 
 ## Chính sách và tờ khai Bộ Công Thương
 

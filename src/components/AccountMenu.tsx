@@ -36,6 +36,7 @@ export function AccountMenu({ name, roleLabel, plan = null, children }: { name: 
               <Link href="/lo-trinh" className={item}>Lộ trình của tôi</Link>
               <Link href="/khoa-hoc-cua-toi" className={item}>Khóa học của tôi</Link>
               <Link href="/don-hang" className={item}>Đơn hàng</Link>
+              <Link href="/vip-support" className={item}>Hỗ trợ VIP</Link>
             </>
           )}
           <Link href={roleLabel ? "/admin/doi-mat-khau" : "/doi-mat-khau"} className={item}>Đổi mật khẩu</Link>
