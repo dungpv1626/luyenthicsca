@@ -6,12 +6,15 @@ import { vietQrUrl } from "@/lib/vietqr";
 import { SUBJECTS, vnd, type Subject } from "@/lib/constants";
 import { planDef, isPaidPlan, planLabel } from "@/lib/plans";
 import { BANK, COMPANY } from "@/lib/company";
+import { PAYMENT_WINDOW_MIN, paymentDeadline } from "@/lib/payment";
+import { expireStaleOrders } from "@/lib/orders";
 
 export const metadata = { title: "Thanh toán" };
 
 export default async function Page({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
   const me = await requireMe(`/thanh-toan/${orderId}`);
+  await expireStaleOrders(me.id);
   const { data: o } = await adminDb().from("orders").select("*, tests(title), courses(title)").eq("id", orderId).eq("user_id", me.id).single();
   if (!o) notFound();
   const paid = o.status === "paid";
@@ -43,9 +46,17 @@ export default async function Page({ params }: { params: Promise<{ orderId: stri
             {row("Số tiền", vnd(o.amount_vnd))}
             {row("Nội dung chuyển khoản", <span className="font-mono text-base font-bold text-brand-text">{o.code}</span>)}
           </dl>
+          <p className="rounded-lg bg-warning-bg p-2 text-sm font-medium text-amber-900">Vui lòng thanh toán trước <b>{paymentDeadline(o.created_at).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" })}</b> ({PAYMENT_WINDOW_MIN} phút kể từ lúc tạo đơn).</p>
           <p className="text-sm text-muted">Ghi đúng nội dung <b className="font-mono">{o.code}</b> để hệ thống tự mở khóa (thường trong vài phút; tối đa 24 giờ nếu cần xác nhận thủ công). Tải lại trang để kiểm tra.</p>
           <p className="text-xs text-muted">Đã chuyển khoản mà chưa được mở khóa? Gọi hoặc nhắn Zalo <a href={`tel:${COMPANY.phoneHref}`} className="font-semibold">{COMPANY.phone}</a> ({COMPANY.hours}), kèm mã đơn.</p>
         </>
+      ) : o.status === "expired" ? (
+        <div className="space-y-3 text-sm">
+          <p className="rounded bg-mist p-3">Đơn đã hết hạn thanh toán ({PAYMENT_WINDOW_MIN} phút). Nếu bạn <b>đã chuyển khoản đúng số tiền và nội dung {o.code}</b>, hệ thống vẫn tự ghi nhận và mở khóa; không cần chuyển lại.</p>
+          <Link href="/bang-gia" className="btn">Tạo đơn mới</Link>
+        </div>
+      ) : o.status === "needs_review" ? (
+        <p className="rounded bg-warning-bg p-3 text-sm text-amber-900">Chúng tôi đã nhận giao dịch nhưng số tiền chưa khớp với đơn, nên đang kiểm tra thủ công (thường trong giờ làm việc). Cần hỗ trợ, gọi hoặc nhắn Zalo <a href={`tel:${COMPANY.phoneHref}`} className="font-semibold">{COMPANY.phone}</a> kèm mã đơn <b className="font-mono">{o.code}</b>.</p>
       ) : (
         <p className="text-muted">Đơn hàng đã {o.status === "cancelled" ? "bị hủy" : "được hoàn tiền"}.</p>
       )}

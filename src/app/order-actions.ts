@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { requireMe } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
-import { newOrderCode } from "@/lib/orders";
+import { expireStaleOrders, newOrderCode } from "@/lib/orders";
 import { blockLowerPurchase, chargeOf, planDef, isPaidPlan, pickSubjects } from "@/lib/plans";
 import { getAccess } from "@/lib/entitlement";
 
@@ -31,6 +31,7 @@ export async function buyPlanAction(plan: string, fd?: FormData) {
   if (blockLowerPurchase(await getAccess(me.id), plan)) redirect(`/bang-gia?error=lower&plan=${plan}#plan-${plan}`);
   const def = planDef(plan), planSubjects = subjects!.length ? subjects : null;
   const db = adminDb();
+  await expireStaleOrders(me.id); // đơn chờ quá hạn không được dùng lại
   // Đơn chờ thanh toán cùng gói, cùng môn thì dùng lại (tránh tạo nhiều đơn khi bấm nhiều lần)
   const { data: pend } = await db.from("orders").select("id, plan_subjects, amount_vnd").eq("user_id", me.id).eq("plan", plan).eq("status", "pending").order("created_at", { ascending: false }).limit(5);
   const same = (pend ?? []).find((o) => (o.plan_subjects ?? []).join(",") === (planSubjects ?? []).join(",") && o.amount_vnd === chargeOf(def));

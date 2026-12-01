@@ -42,6 +42,12 @@ Kiểm tra: `npm run typecheck && npm test && npm run build`.
 
 Có thể thay bằng cổng khác (PayOS, VNPay…) bằng cách gọi `markOrderPaid()` trong `src/lib/orders.ts`.
 
+Xử lý theo BRD v1.1 mục 8.2, 9.2, 9.3 (**cần chạy migration `0022_payment_reconcile.sql`**):
+- Webhook lưu nguyên bản vào `payment_webhooks`; mã giao dịch SePay duy nhất nên gửi lại nhiều lần không kích hoạt trùng; `orders.payment_ref` duy nhất nên một giao dịch không ghi cho hai đơn. Quy tắc thuần trong `src/lib/payment.ts` (có test).
+- Đúng mã + đúng số tiền → kích hoạt; **lệch số tiền (thiếu hoặc thừa) → đơn `needs_review`**, không tự kích hoạt; không thấy đơn / đơn đã đóng → nằm trong hàng “Giao dịch chưa khớp đơn” ở Admin → Đơn hàng (gán tay vào đơn hoặc ghi chú đã xử lý).
+- Đơn chờ quá 30 phút (`PAYMENT_WINDOW_MIN`) chuyển `expired` khi có người xem / tạo đơn (không cần cron); tiền về sau hạn đúng mã và số tiền vẫn kích hoạt.
+- Mọi lần đổi trạng thái đơn ghi vào `order_events` (người làm, lý do); Admin → Đơn hàng có lọc theo trạng thái, tìm theo mã đơn / tên / SĐT, xem lịch sử.
+
 ## Công thức Readiness Score
 `80% × độ chính xác (trọng số Easy 1 / Medium 1.5 / Hard 2) + 20% × tốc độ` (thời gian dự kiến ÷ thời gian thực). Xem `src/lib/scoring.ts`.
 

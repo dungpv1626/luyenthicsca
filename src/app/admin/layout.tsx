@@ -24,7 +24,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const canReview = (ADMIN_AREAS.questions as readonly string[]).includes(me.role);
   const [pendingQ, reports, templates, orders, leads, feedback] = await Promise.all([
     count("questions", (q) => (scope ? q.in("subject", scope) : q).eq("status", "review")), canReview ? openReports(scope).then((m) => m.size) : 0, pendingTemplateCount(scope),
-    count("orders", (q) => q.eq("status", "pending")), count("consultations", (q) => q.eq("status", "new")),
+    count("orders", (q) => q.eq("status", "needs_review")).then(async (n) => n + await count("payment_webhooks", (q) => q.is("resolved_at", null).in("result", ["received", "amount_mismatch", "no_order", "already_paid", "closed"]))), count("consultations", (q) => q.eq("status", "new")),
     // Góp ý cần người: đề xuất chờ giáo viên xem; với quản trị cấp cao thêm góp ý AI không tự sửa được
     canReview ? count("template_feedback", (q) => (scope ? q.in("subject", scope) : q).in("status", me.role === "super_admin" ? ["proposed", "needs_human"] : ["proposed"])) : 0,
   ]);

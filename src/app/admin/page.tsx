@@ -32,7 +32,7 @@ const GUIDE: Record<string, Step[]> = {
     { title: "Cập nhật khóa học, bài giảng", desc: "Thêm hoặc sửa khóa học và bài giảng hiển thị ở Academy.", href: "/admin/data/courses" },
   ],
   sales: [
-    { title: "Xác nhận đơn đã chuyển khoản", desc: "Đối chiếu mã đơn LTC… trong sao kê, bấm “Xác nhận đã thu” để mở quyền cho học viên.", href: "/admin/orders" },
+    { title: "Đối soát thanh toán", desc: "Đơn đúng số tiền tự kích hoạt qua SePay. Chỉ cần xử lý mục “Cần kiểm tra” và “Giao dịch chưa khớp đơn” sau khi đối chiếu sao kê.", href: "/admin/orders" },
     { title: "Gọi khách cần tư vấn", desc: "Khách để lại thông tin trên website; nên liên hệ trong ngày.", href: "/admin/leads" },
     { title: "Tra cứu học viên", desc: "Tìm tài khoản theo email hoặc tên khi khách hỏi.", href: "/admin/users" },
   ],
@@ -87,11 +87,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (business) {
     const [users, attempts, paidOrders, paid, pendingOrders, newLeads] = await Promise.all([
       count("profiles"), count("attempts", (q) => q.not("submitted_at", "is", null)), count("orders", (q) => q.eq("status", "paid")),
-      db.from("orders").select("amount_vnd").eq("status", "paid"), count("orders", (q) => q.eq("status", "pending")), count("consultations", (q) => q.eq("status", "new")),
+      db.from("orders").select("amount_vnd").eq("status", "paid"), count("orders", (q) => q.eq("status", "needs_review")).then(async (n) => n + await count("payment_webhooks", (q) => q.is("resolved_at", null).in("result", ["received", "amount_mismatch", "no_order", "already_paid", "closed"]))), count("consultations", (q) => q.eq("status", "new")),
     ]);
     const revenue = (paid.data ?? []).reduce((s, o) => s + o.amount_vnd, 0);
     tasks.unshift(
-      { title: "Đơn chờ xác nhận thu tiền", desc: "Khách đã đặt, chờ đối chiếu chuyển khoản.", n: pendingOrders, href: "/admin/orders", cta: "Xử lý đơn", urgent: pendingOrders > 0 },
+      { title: "Đơn cần kiểm tra thanh toán", desc: "Chuyển lệch số tiền hoặc giao dịch chưa khớp đơn; đơn đúng tiền đã tự kích hoạt.", n: pendingOrders, href: "/admin/orders", cta: "Xử lý đơn", urgent: pendingOrders > 0 },
       { title: "Tư vấn mới chưa liên hệ", desc: "Khách để lại thông tin, nên gọi trong ngày.", n: newLeads, href: "/admin/leads", cta: "Liên hệ", urgent: newLeads > 0 },
     );
     kpis.push(

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { safeImageUrl } from "@/lib/school-image";
 import { adminDb } from "@/lib/supabase/admin";
-import { markOrderPaid } from "@/lib/orders";
+import { changeOrderStatus, markOrderPaid } from "@/lib/orders";
 import { pickQuestions } from "@/lib/exam";
 import { SUBJECT_KEYS, ROLES, type Role, type Subject } from "@/lib/constants";
 import { inScope, loadLots, reviewSubjectsOf, subjectScope } from "@/lib/reviewer";
@@ -112,15 +112,46 @@ export async function togglePublish(id: string, publish: boolean) {
 }
 
 export async function confirmOrder(id: string) {
-  await requireAdmin("orders");
-  await markOrderPaid({ id });
+  const me = await requireAdmin("orders");
+  await markOrderPaid({ id }, { actor: me.id, note: "Quản trị xác nhận đã thu (đối chiếu sao kê)" });
   revalidatePath("/admin/orders");
 }
 
+/** Hủy đơn chưa thu, hoặc ghi nhận đã hoàn tiền cho đơn đã thu (thu hồi quyền ngay). Có nhật ký người làm. */
 export async function setOrderStatus(id: string, status: "cancelled" | "refunded") {
-  await requireAdmin("orders");
-  await adminDb().from("orders").update({ status }).eq("id", id);
+  const me = await requireAdmin("orders");
+  const from = status === "refunded" ? (["paid"] as const) : (["pending", "expired", "needs_review"] as const);
+  await changeOrderStatus({ id }, [...from], status, { actor: me.id, note: status === "refunded" ? "Quản trị ghi nhận đã hoàn tiền" : "Quản trị hủy đơn" });
   revalidatePath("/admin/orders");
+}
+
+/** Gán tay một giao dịch SePay chưa khớp vào đơn (BRD 13.4): đơn chuyển "Đã thu" với mã giao dịch đó, có nhật ký. */
+export async function assignWebhookAction(webhookId: string, fd: FormData) {
+  const me = await requireAdmin("orders");
+  const code = String(fd.get("code") ?? "").trim().toUpperCase();
+  const db = adminDb();
+  const { data: w } = await db.from("payment_webhooks").select("id, provider_txn_id, amount_vnd, resolved_at").eq("id", webhookId).maybeSingle();
+  const back = (m: string) => redirect(`/admin/orders?${m}`);
+  if (!w || w.resolved_at) back("error=" + encodeURIComponent("Giao dịch đã được xử lý."));
+  const { data: o } = await db.from("orders").select("id, amount_vnd").eq("code", code).maybeSingle();
+  if (!o) back("error=" + encodeURIComponent(`Không có đơn ${code}.`));
+  let n = 0;
+  try { n = await markOrderPaid({ id: o!.id }, { actor: me.id, ref: w!.provider_txn_id, note: `Gán tay giao dịch SePay ${w!.provider_txn_id ?? ""} (${Number(w!.amount_vnd).toLocaleString("vi-VN")}đ)` }); }
+  catch { back("error=" + encodeURIComponent("Giao dịch này đã được ghi cho một đơn khác.")); }
+  if (!n) back("error=" + encodeURIComponent(`Đơn ${code} không ở trạng thái chờ / cần kiểm tra.`));
+  await db.from("payment_webhooks").update({ result: "assigned", order_id: o!.id, resolved_by: me.id, resolved_at: new Date().toISOString(), note: `Gán vào ${code}` }).eq("id", webhookId);
+  revalidatePath("/admin/orders");
+  back("ok=assigned");
+}
+
+/** Đánh dấu giao dịch chưa khớp đã xử lý ngoài hệ thống (vd đã hoàn tiền cho người chuyển nhầm), kèm ghi chú. */
+export async function resolveWebhookAction(webhookId: string, fd: FormData) {
+  const me = await requireAdmin("orders");
+  const note = String(fd.get("note") ?? "").trim().slice(0, 300);
+  if (note.length < 3) redirect("/admin/orders?error=" + encodeURIComponent("Ghi rõ đã xử lý thế nào."));
+  await adminDb().from("payment_webhooks").update({ resolved_by: me.id, resolved_at: new Date().toISOString(), note }).eq("id", webhookId).is("resolved_at", null);
+  revalidatePath("/admin/orders");
+  redirect("/admin/orders?ok=resolved");
 }
 
 export async function setUserRole(userId: string, fd: FormData) {
