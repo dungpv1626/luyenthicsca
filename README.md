@@ -86,6 +86,18 @@ Ngoài câu do AI soạn, hệ thống có **57 khuôn** (`src/lib/templates/`):
 - Kiểm thử: `npm test` (mỗi khuôn sinh 400 biến thể: 4 đáp án khác nhau, đủ 3 ngôn ngữ, lời giải chứa đáp án đúng; đối chiếu các công thức bằng cách tính khác). Mọi công thức LaTeX sinh ra đã được KaTeX (strict) phân tích thử, 0 lỗi.
 - Thêm khuôn mới: viết `add({ key, subject, topic, subtopic, difficulty, build })` trong `math.ts` / `physics.ts` / `chemistry.ts` / `extra.ts` (xác suất–thống kê, quang học, vật lý hiện đại, thí nghiệm hóa); `build` trả `null` khi tham số không hợp lệ.
 
+### Góp ý sửa khuôn bằng AI (chạy nền trên GitHub Actions)
+
+Giáo viên góp ý ở trang biến thể của khuôn (`/admin/templates/[key]#gop-y`); danh sách ở `/admin/gop-y-khuon`. **Cần chạy migration `0019_template_feedback.sql` và `0020_template_feedback_undo.sql`.**
+
+1. **Soạn bản sửa** (`scripts/feedback/draft.mjs`, sự kiện `template-feedback-draft`): Claude (`FEEDBACK_MODEL`, mặc định `claude-opus-5-5`) sửa đúng khối `add({ key … })` của khuôn. Mã trả về qua `checkBlock` (`src/lib/template-patch.ts`: đúng khối, đúng key/môn, không dùng `process`/`import`/`fetch`/`eval`…), rồi chạy test khuôn + `tsc` trong tiến trình con không có khóa bí mật; tối đa 3 lần thử. Kết quả (tóm tắt, câu mẫu trước/sau cùng hạt giống, số câu sẽ cập nhật/gỡ/giữ) lưu vào `template_feedback.proposal`. Không đụng tới website.
+2. **Áp dụng** (`scripts/feedback/apply.mjs`, sự kiện `template-feedback-apply`, sau khi giáo viên bấm *Áp dụng*): thay khối trong mã, kiểm tra lại, **commit + push lên nhánh chính**, cập nhật biến thể trong DB **tại chỗ, cùng hạt giống** (đáp án đúng giữ nguyên chữ cái, đề đã ghép không hỏng; câu đã sửa tay giữ nguyên; câu không còn hợp lệ bị gỡ), khuôn về “Giáo viên đã duyệt”, rồi `npm run cf:deploy`.
+3. **Hoàn tác** (quản trị cấp cao, nút trên trang biến thể): cùng job áp dụng, đưa khối và các câu đã cập nhật về như trước.
+
+Cấu hình: GitHub secrets `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; Cloudflare secret `GITHUB_DISPATCH_TOKEN` (fine-grained PAT, Contents: read & write) và var `GITHUB_REPO` trong `wrangler.jsonc`. Chạy tay: tab Actions → *Góp ý sửa khuôn* → *Run workflow*. Thử cục bộ không cần DB/AI: `node scripts/feedback/smoke.local.mjs`.
+
+Vì job áp dụng đẩy commit lên nhánh chính, **trên máy làm việc hãy `git pull` trước khi commit tiếp**.
+
 ## Blueprint theo mô-đun đề cương CSCA
 
 - `src/lib/syllabus.ts`: các **mô-đun theo đề cương** (Toán 4, Vật lý 5, Hóa học 4; Professional Chinese 3 nhóm theo cách ngân hàng phân loại), quy tắc gán mô-đun cho từng câu và hạn ngạch theo tỉ trọng. **Tỉ trọng là ước lượng**: đề cương không công bố số câu theo mô-đun. Cấu trúc mô-đun lấy từ các bài hướng dẫn đề cương 2025, chưa đối chiếu trực tiếp với file PDF chính thức.

@@ -10,6 +10,7 @@ import { variantFlags, variantScore } from "@/lib/template-variants";
 import { removeVariantAction, restoreVariantAction, reviewTemplateAction } from "../../actions";
 import { TemplateDecision } from "@/components/admin/TemplateDecision";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { TemplateFeedbackPanel, type FeedbackRow } from "@/components/admin/TemplateFeedbackPanel";
 
 const DIFF: Record<string, string> = { easy: "Dễ", medium: "Trung bình", hard: "Khó" };
 const STATUS: Record<string, [string, string]> = {
@@ -31,9 +32,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!tpl || !inScope(await subjectScope(me), tpl.subject)) notFound();
 
   const db = adminDb();
-  const [{ data: rows }, { data: review }] = await Promise.all([
+  const [{ data: rows }, { data: review }, { data: fbRows }] = await Promise.all([
     db.from("questions").select("id, body, options, correct_answer, explanation, status, auto_published, review_note").eq("template_key", key).limit(1000),
     db.from("template_reviews").select("status, note").eq("template_key", key).maybeSingle(),
+    db.from("template_feedback").select("id, status, note, revision, proposal, history, author, created_at").eq("template_key", key).order("created_at", { ascending: false }).limit(20),
   ]);
   const all = (rows ?? []) as V[];
   const { data: reps } = all.length ? await db.from("question_reports").select("question_id").in("question_id", all.map((x) => x.id)) : { data: [] };
@@ -56,6 +58,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const slice = shown.slice((page - 1) * PER, page * PER);
 
   const base = `/admin/templates/${encodeURIComponent(key)}`;
+  const feedback = (fbRows ?? []) as FeedbackRow[];
+  const people = [...new Set(feedback.flatMap((f) => f.history.map((h) => h.by)).filter(Boolean))] as string[];
+  const { data: ppl } = people.length ? await db.from("profiles").select("id, full_name").in("id", people) : { data: [] as { id: string; full_name: string }[] };
+  const names = Object.fromEntries((ppl ?? []).map((x) => [x.id, x.full_name]));
+  const canDecide = me.role === "super_admin" || me.role === "academic_reviewer";
   const href = (o: { v?: string; page?: number }) => `${base}?v=${o.v ?? cur}${(o.page ?? 1) > 1 ? `&page=${o.page}` : ""}`;
   const back = href({ page });
   const [label, cls] = STATUS[review?.status ?? "pending"] ?? STATUS.pending;
@@ -86,8 +93,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <TemplateDecision action={reviewTemplateAction.bind(null, key)} back={back} />
       </div>
 
-      {ok && <p className="rounded-xl bg-success-bg p-3 text-sm text-emerald-800">{ok === "removed" ? "Đã gỡ biến thể khỏi học viên." : ok === "restored" ? "Đã đưa biến thể trở lại." : "Đã ghi nhận quyết định."}</p>}
+      {ok && <p className="rounded-xl bg-success-bg p-3 text-sm text-emerald-800">{({ removed: "Đã gỡ biến thể khỏi học viên.", restored: "Đã đưa biến thể trở lại.", feedback: "Đã gửi góp ý. AI sẽ soạn bản sửa và gửi lại câu mẫu trước/sau để bạn xem.", revised: "Đã gửi lại cho AI kèm góp ý của bạn.", approved: "Đã đồng ý áp dụng. Bản sửa sẽ được đưa lên website và các biến thể được cập nhật trong vài phút.", cancelled: "Đã hủy góp ý.", undo: "Đã yêu cầu hoàn tác. Khuôn và biến thể sẽ về như trước trong vài phút." } as Record<string, string>)[ok] ?? "Đã ghi nhận quyết định."}</p>}
       {error && <p className="rounded-xl bg-warning-bg p-3 text-sm text-amber-900">{error}</p>}
+
+      <TemplateFeedbackPanel templateKey={key} rows={feedback} back={`${back}#gop-y`} canDecide={canDecide} canUndo={me.role === "super_admin"} names={names} />
+
 
       <div className="flex flex-wrap items-center gap-2">
         {tab("flag", "Cần soi", flagged.length)}

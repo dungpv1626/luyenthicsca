@@ -38,3 +38,44 @@ Full check before committing: `npm run typecheck && npm test && npm run build`.
 - `npm run cf:preview` (local workerd; secrets in `.dev.vars`), `npm run cf:deploy` (needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`).
 - OpenNext bakes every `.env*` file into the bundle, so `scripts/cf-deploy.mjs` temporarily moves `.env.local` aside and exposes only `NEXT_PUBLIC_*`. Don't bypass it with a raw `opennextjs-cloudflare deploy`. Secrets are set with `npx wrangler secret put <NAME>`; non-secret vars live in `wrangler.jsonc`. `NEXT_PUBLIC_*` values are inlined at build time.
 - Production needs the Workers Paid plan (free-tier CPU/size limits are too low).
+- `cf-deploy.mjs` uses `shell: true` on Windows (npx is `npx.cmd`). Migrations are applied by hand (Supabase SQL editor, or a transactional `pg` script with the DB password); `.env.local` is not present on the dev machine.
+
+## Trạng thái dự án (cập nhật 01/12/2026)
+
+Nhánh làm việc và triển khai: `claude/serene-turing-cvhqs0` (cũng là nhánh chính). Commit đã triển khai gần nhất: `ad4f26e`.
+
+### Đã hoàn thành và đang chạy trên luyenthicsca.edu.vn
+- **Tách nhân viên khỏi giao diện học viên:** nhân viên đăng nhập vào thẳng `/admin`; trang cá nhân học viên dùng `requireStudent` (`src/lib/auth.ts`); đổi mật khẩu nhân viên ở `/admin/doi-mat-khau`.
+- **Giáo viên chỉ làm việc với môn được gán** (`profiles.review_subjects`, `subjectScope`/`inScope` trong `src/lib/reviewer.ts`), kiểm tra ở cả giao diện lẫn server action.
+- **Quy trình duyệt theo rủi ro** (`/admin/review`): tab Chờ duyệt · Kiểm tra mẫu lô (`src/lib/batch-sample.ts`: mẫu ngẫu nhiên cố định theo lô × môn, 10%, tối thiểu 5, tối đa 20) · Báo lỗi từ học viên (`openReports`). Khi duyệt, giáo viên chọn lại được đáp án đúng (phím 1–4).
+- **Khuôn câu hỏi:** nhóm theo chuyên đề; trang biến thể `/admin/templates/[key]` có tab “Cần soi” (`src/lib/template-variants.ts`), gỡ/đưa lại từng biến thể, nút “Sửa câu này”.
+- **Trang sửa câu hỏi** (`src/components/admin/QuestionEditor.tsx`): xem trước KaTeX, tab 3 ngôn ngữ, thanh chèn công thức, báo lỗi LaTeX (`src/lib/formula.ts`), lưu xong quay về trang trước (`?back=`).
+- **Gói Mức 1–5 theo Chính sách giá**, phân tầng mở đề (Cơ bản: đề luyện cấp 1–2 mọi môn; Theo môn: mọi cấp + mô phỏng của 1 môn; Trọn bộ/Đồng hành: tất cả), giao diện hiện “Đã mở / 🔒” và gói đang dùng.
+- **Hồ sơ Bộ Công Thương:** 9 trang chính sách (`src/content/policies.ts`, nguồn Word ở `Chinh_sach_rieng/`), thông tin doanh nghiệp ở chân trang (`src/lib/company.ts`), ô đồng ý điều khoản khi đăng ký, phiếu `Phieu_thong_tin_Mau_01_luyenthicsca.edu.vn_v4.docx`.
+- **Thanh toán:** VietQR về MBBANK 535 368 368 (CÔNG TY TNHH NOVAPATH GLOBAL), có thông tin chuyển khoản bằng chữ.
+- **Dữ liệu:** migration 0018 và 0019 đã chạy trên DB thật; 88 đề trả phí đã công bố; 7 tài khoản nhân viên và 5 tài khoản học viên thử nghiệm (đơn `TEST-…`, 0đ). Danh sách tài khoản nằm ngoài repo (`Documents/Danh-sach-tai-khoan-luyenthicsca.xlsx`), không ghi mật khẩu vào repo.
+- **Tài liệu:** sổ tay giáo viên (artifact claude.ai + `Documents/So-tay-giao-vien-duyet.pdf`).
+
+### Góp ý sửa khuôn bằng AI: code đủ 3 phần, CHƯA commit/triển khai, chưa chạy thật
+Luồng: giáo viên góp ý → GitHub Actions (`.github/workflows/template-feedback.yml`) cho Claude sửa khuôn → giáo viên xem câu mẫu trước/sau → **Áp dụng** hoặc **Chưa ổn** (AI sửa tiếp) → quản trị cấp cao có **Hoàn tác**. Chi tiết trong README, mục “Góp ý sửa khuôn bằng AI”.
+- **Phần 1 (giao diện + dữ liệu):** bảng `template_feedback` (migration 0019, đã chạy), `src/lib/template-feedback.ts` (trạng thái, có test), `src/app/admin/feedback-actions.ts`, `src/components/admin/TemplateFeedbackPanel.tsx`, `/admin/gop-y-khuon`, `src/lib/feedback-dispatch.ts` (`repository_dispatch`), `GITHUB_REPO` trong `wrangler.jsonc`.
+- **Phần 2 (`scripts/feedback/draft.mjs`):** Claude `claude-opus-5-5` (effort high, structured output, fallbacks "default") trả về khối mới; `checkBlock` + test khuôn + `tsc`, tối đa 3 lần; lưu tóm tắt, câu trước/sau cùng hạt giống, số câu ảnh hưởng vào `proposal`. Không tạo nhánh git: khối mới và khối gốc nằm trong `proposal`.
+- **Phần 3 (`scripts/feedback/apply.mjs`):** xử lý mọi góp ý `approved` và `reverting`: thay khối, kiểm tra, commit + push lên nhánh chính, cập nhật biến thể tại chỗ, `template_reviews` về approved, `npm run cf:deploy`. **Migration `0020_template_feedback_undo.sql` (trạng thái `reverting`/`reverted`) CHƯA chạy trên DB thật**; chưa chạy thì nút Hoàn tác báo lỗi, phần còn lại vẫn dùng được.
+- Logic thuần ở `src/lib/template-patch.ts` (+ test): `findBlock`/`replaceBlock`, `checkBlock`/`codeOnly` (chặn `process`, `import`, `fetch`, `eval`, `constructor`… ngoài chuỗi), `packVariant` (giống `generate-from-templates.mjs`), `planRegen`. Thử cục bộ: `node scripts/feedback/smoke.local.mjs`.
+
+### Bước tiếp theo
+1. Secrets đã đủ (người dùng xác nhận 01/12/2026). Chạy migration 0020 trên DB thật (khi người dùng đồng ý).
+2. Commit + push (workflow chỉ chạy được khi file `.github/workflows/template-feedback.yml` đã lên GitHub) + `npm run cf:deploy` (chờ người dùng đồng ý).
+3. Chạy thử đầu cuối với một góp ý nhỏ trên một khuôn: xem log tab Actions, kiểm tra câu mẫu trước/sau, số câu ảnh hưởng (nếu “giữ nguyên vì sửa tay” gần bằng tổng số câu thì `packVariant` lệch với dữ liệu cũ, cần xem lại), rồi thử Áp dụng và Hoàn tác.
+4. Xem 41 lỗi Worker trên Cloudflare (Observability) mà người dùng thấy trên dashboard.
+5. Việc vận hành của người dùng: SePay phải theo dõi tài khoản MB 535 368 368; giáo viên làm “Kiểm tra mẫu lô”; hỏi pháp lý về chữ “tư vấn du học” và đoạn chuyển dữ liệu ra nước ngoài (Supabase ở Pháp, Claude/Anthropic ở Mỹ) trước khi nộp hồ sơ Bộ Công Thương; chỉ gắn biểu tượng “Đã thông báo Bộ Công Thương” sau khi được cấp link online.gov.vn.
+
+### Quyết định quan trọng và lý do
+- **Không bắt giáo viên duyệt từng câu** (≈6.600 câu tự công bố ≈ 110 giờ): duyệt khuôn (một khuôn = hàng trăm câu), kiểm tra mẫu ngẫu nhiên theo lô, và xử lý báo lỗi. Mẫu cố định theo băm (FNV-1a + trộn MurmurHash3) để không cần bảng lưu và mọi giáo viên cùng môn thấy cùng mẫu.
+- **Giá, thời hạn gói và tài khoản ngân hàng theo đúng văn bản đã khai với Bộ Công Thương**; test `policies.test.ts` chặn lệch. Quyền lợi từng gói (`tier`) không nằm trong chính sách nên chỉnh được mà không phải khai lại.
+- **Không bán đề lẻ; quyền suy ra từ đơn đã thanh toán**, không có bảng đăng ký riêng. Đơn thử nghiệm ghi 0đ để không làm sai doanh thu.
+- **AI không tự đưa code lên website**: khuôn là code đóng gói vào Worker, một lỗi công thức làm sai cả trăm câu, và nội dung góp ý là dữ liệu do người gõ (rủi ro chèn lệnh). Vì vậy AI chỉ soạn bản sửa trên nhánh riêng, phải qua test, và giáo viên đúng môn bấm Áp dụng; mọi lần áp dụng có nhật ký và hoàn tác.
+- **Áp dụng bản sửa khuôn = cập nhật biến thể tại chỗ, cùng hạt giống** (thay vì gỡ câu cũ và tạo câu mới như kế hoạch ban đầu): thứ tự đáp án chỉ phụ thuộc hạt giống nên đáp án đúng giữ nguyên chữ cái, các đề đã ghép (`test_questions`) và bài làm cũ không bị hỏng; câu giáo viên đã sửa tay (nội dung khác bản máy sinh) giữ nguyên; hoàn tác chính xác vì sinh lại được bản cũ.
+- **Mã AI viết chạy trong tiến trình con không có khóa** (`safeEnv` trong `scripts/feedback/lib.mjs`, checkout `persist-credentials: false`) và phải qua `checkBlock` trước khi chạy, vì repo công khai và nội dung góp ý là dữ liệu do người gõ. Job soạn chỉ có quyền đọc repo; chỉ job áp dụng (sau khi giáo viên đồng ý) mới được đẩy mã.
+- **Job áp dụng xử lý cả hàng chờ trong một lần chạy** (concurrency `template-feedback-apply`): GitHub hủy lần chạy đang xếp hàng khi có lần mới, nên mỗi lần chạy phải tự làm hết việc tồn. Job này đẩy commit lên nhánh chính, nên trên máy cần `git pull` trước khi commit.
+- **Đăng nhập vào trang thật bằng mật khẩu do người dùng tự làm**; trợ lý không nhập mật khẩu trên trang production. Các thay đổi dữ liệu/schema trên DB thật chỉ làm khi người dùng yêu cầu rõ, trong một giao dịch, có kiểm tra trước.

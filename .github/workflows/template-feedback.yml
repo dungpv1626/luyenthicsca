@@ -1,0 +1,77 @@
+# Góp ý sửa khuôn bằng AI. Website gọi repository_dispatch (src/lib/feedback-dispatch.ts):
+#   template-feedback-draft  → AI soạn bản sửa cho một góp ý, gửi câu mẫu trước/sau về cho giáo viên (không đụng tới website)
+#   template-feedback-apply  → áp dụng các bản giáo viên đã đồng ý / hoàn tác các bản quản trị yêu cầu, rồi triển khai website
+# Secrets cần có: ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+# Giá trị client_payload chỉ được đưa vào qua biến môi trường (không chèn thẳng vào lệnh shell).
+name: Góp ý sửa khuôn
+
+on:
+  repository_dispatch:
+    types: [template-feedback-draft, template-feedback-apply]
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "draft = AI soạn bản sửa cho một góp ý; apply = áp dụng / hoàn tác mọi góp ý đang chờ"
+        type: choice
+        options: [draft, apply]
+        default: apply
+      feedback_id:
+        description: "Mã góp ý (chỉ cần với draft)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    if: github.event.action == 'template-feedback-draft' || (github.event_name == 'workflow_dispatch' && inputs.kind == 'draft')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: template-feedback-draft-${{ github.event.client_payload.feedback_id || inputs.feedback_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: AI soạn bản sửa
+        run: node scripts/feedback/draft.mjs
+        env:
+          FEEDBACK_ID: ${{ github.event.client_payload.feedback_id || inputs.feedback_id }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+  apply:
+    if: github.event.action == 'template-feedback-apply' || (github.event_name == 'workflow_dispatch' && inputs.kind == 'apply')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    # Một lần chạy xử lý hết hàng chờ, nên lần chạy bị thay thế khi đang xếp hàng không làm mất việc.
+    concurrency:
+      group: template-feedback-apply
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Áp dụng / hoàn tác và triển khai
+        run: node scripts/feedback/apply.mjs
+        env:
+          GH_PUSH_TOKEN: ${{ github.token }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

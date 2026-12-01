@@ -6,6 +6,7 @@ import { Rich } from "@/components/Rich";
 import { TEMPLATES, mkRng, seedFor, validateVariant } from "@/lib/templates/index.ts";
 import { reviewTemplateAction } from "../actions";
 import { inScope, subjectScope } from "@/lib/reviewer";
+import { FEEDBACK_STATUS, OPEN_STATUSES, type FeedbackStatus } from "@/lib/template-feedback";
 import { TemplateDecision } from "@/components/admin/TemplateDecision";
 
 const DIFF: Record<string, string> = { easy: "Dễ", medium: "Trung bình", hard: "Khó" };
@@ -29,10 +30,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const cur = (subjects as string[]).includes(sp ?? "") ? (sp as Subject) : subjects[0];
 
   const db = adminDb();
-  const [{ data: reviews }, { data: counts }] = await Promise.all([
+  const [{ data: reviews }, { data: counts }, { data: fb }] = await Promise.all([
     db.from("template_reviews").select("template_key, status, note, reviewed_at"),
     db.rpc("admin_template_counts"),
+    db.from("template_feedback").select("template_key, status").in("status", OPEN_STATUSES),
   ]);
+  const openFb = new Map((fb ?? []).map((f) => [f.template_key as string, f.status as FeedbackStatus]));
   const rv = new Map((reviews ?? []).map((r) => [r.template_key, r]));
   const cnt = new Map<string, { live: number; total: number }>(((counts ?? []) as { template_key: string; live: number; total: number }[]).map((c) => [c.template_key, c]));
   const statusOf = (k: string) => rv.get(k)?.status ?? "pending";
@@ -64,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <div>
         <h1 className="text-2xl font-bold">Khuôn câu hỏi tham số</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">Đáp án của mỗi khuôn được <b>tính bằng mã</b> nên công thức luôn đúng; lỗi thường nằm ở <b>đề bài, lời giải và các tham số rơi vào giá trị lạ</b>. Chọn một chuyên đề, xem mẫu của từng khuôn, mở <b>“Xem tất cả biến thể”</b> để soi các câu đáng ngờ. Duyệt khuôn = xác nhận toàn bộ biến thể; loại khuôn = gỡ toàn bộ biến thể.</p>
-        <p className="mt-2 max-w-3xl rounded-xl bg-warning-bg p-3 text-sm text-amber-900"><b>Thấy đáp án sai?</b> Hai câu mẫu dưới mỗi khuôn do máy tạo để minh họa nên không sửa trực tiếp. Sai ở <b>một vài câu</b>: mở <b>Xem tất cả biến thể</b>, bấm <b>Sửa câu này</b> (đổi đáp án đúng, phương án, lời giải) hoặc <b>Gỡ biến thể</b>. Sai ở <b>mọi câu</b> (lỗi công thức của khuôn): bấm <b>Loại khuôn</b> và ghi rõ chỗ sai để người viết khuôn sửa.</p>
+        <p className="mt-2 max-w-3xl rounded-xl bg-warning-bg p-3 text-sm text-amber-900"><b>Thấy đáp án sai?</b> Hai câu mẫu dưới mỗi khuôn do máy tạo để minh họa nên không sửa trực tiếp. Sai ở <b>một vài câu</b>: mở <b>Xem tất cả biến thể</b>, bấm <b>Sửa câu này</b> (đổi đáp án đúng, phương án, lời giải) hoặc <b>Gỡ biến thể</b>. Cần sửa <b>cả khuôn</b> (câu chữ, công thức, đáp án nhiễu): bấm <b>Góp ý sửa khuôn</b>, AI sẽ soạn bản sửa và gửi lại câu mẫu trước/sau để bạn duyệt. Sai nghiêm trọng ở mọi câu thì bấm <b>Loại khuôn</b> ngay.</p>
       </div>
       {ok && <p className="rounded-xl bg-success-bg p-3 text-sm text-emerald-800">Đã ghi nhận quyết định.</p>}
       {error && <p className="rounded-xl bg-warning-bg p-3 text-sm text-amber-900">{error}</p>}
@@ -108,6 +111,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                   <span className="chip !bg-slate-100 !text-slate-600">{DIFF[t.difficulty]}</span>
                   <span className={`chip ${cls}`}>{label}</span>
                   <code className="text-xs text-muted">{t.key}</code>
+                  {openFb.has(t.key) && <Link href={`/admin/templates/${encodeURIComponent(t.key)}#gop-y`} className="chip !bg-brand-soft !text-brand-text hover:underline">Góp ý: {FEEDBACK_STATUS[openFb.get(t.key)!].label}</Link>}
+                  <Link href={`/admin/templates/${encodeURIComponent(t.key)}#gop-y`} className="text-sm font-semibold text-muted hover:text-brand-text hover:underline">Góp ý sửa khuôn</Link>
                   <Link href={`/admin/templates/${encodeURIComponent(t.key)}`} className="ml-auto text-sm font-semibold text-brand-text hover:underline">Xem tất cả {(c?.total ?? 0).toLocaleString("vi-VN")} biến thể →</Link>
                 </header>
                 <div className="grid gap-3 lg:grid-cols-2">

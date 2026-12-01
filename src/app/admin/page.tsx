@@ -64,17 +64,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (content) {
     const startOfDay = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }) + "T00:00:00+07:00").toISOString();
     const scope = subjects.length ? subjects : null;
-    const [live, checked, review, tplPending, reports, lots, today, allMine] = await Promise.all([
+    const [live, checked, review, tplPending, reports, lots, today, allMine, fbProposed] = await Promise.all([
       count("questions", (q) => own(q.eq("status", "approved"))), count("questions", (q) => own(q.eq("status", "approved").eq("auto_published", false))),
       count("questions", (q) => own(q.eq("status", "review"))), pendingTemplateCount(scope), openReports(scope), loadLots(scope),
       reviewer ? count("questions", (q) => q.eq("reviewer", me.id).gte("reviewed_at", startOfDay)) : Promise.resolve(0),
       reviewer ? count("questions", (q) => q.eq("reviewer", me.id)) : Promise.resolve(0),
+      count("template_feedback", (q) => own(q.eq("status", "proposed"))),
     ]);
     if (reviewer) mine = { today, total: allMine };
     const openLots = lots.filter((l) => l.status !== "done");
     const readyLots = openLots.filter((l) => l.status === "passed" || l.status === "failed").length;
     // Thứ tự = thứ tự ưu tiên; việc đầu tiên còn tồn được đưa lên khối "Bắt đầu từ đây".
     tasks.push(
+      { title: "Đề xuất sửa khuôn chờ bạn xem", desc: "AI đã sửa khuôn theo góp ý. Xem câu mẫu trước/sau rồi bấm Áp dụng hoặc Chưa ổn.", n: fbProposed, href: "/admin/gop-y-khuon", cta: "Xem đề xuất", urgent: fbProposed > 0 },
       { title: "Khuôn câu hỏi chờ duyệt", desc: "Duyệt một khuôn là xác nhận toàn bộ biến thể của nó (thường hàng chục đến hàng trăm câu).", n: tplPending, href: "/admin/templates", cta: "Duyệt khuôn", urgent: tplPending > 0 },
       { title: "Câu hỏi chờ duyệt", desc: "Chưa hiển thị cho học viên. Duyệt để công bố hoặc loại kèm lý do.", n: review, href: "/admin/review", cta: "Bắt đầu duyệt", urgent: review > 0 },
       { title: "Lô câu hỏi cần kiểm tra mẫu", desc: readyLots ? `${readyLots} lô đã xem đủ mẫu, chờ bạn kết luận.` : "Xem vài câu ngẫu nhiên của mỗi lô AI soạn để kết luận cả lô.", n: openLots.length, href: "/admin/review?view=lots", cta: "Kiểm tra mẫu" },
