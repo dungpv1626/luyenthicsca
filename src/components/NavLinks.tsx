@@ -69,7 +69,14 @@ export function DesktopNav({ student = false }: { student?: boolean }) {
   const pill = (on: boolean) => `whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition xl:px-3 xl:text-sm ${on ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}`;
   return (
     <nav aria-label="Menu chính" className="hidden flex-1 items-center justify-center gap-1 lg:flex">
-      {NAV.map(([href, label]) => (
+      {NAV.map(([href, label]) => href === "/thi-thu" ? (
+        // Thi thử là sản phẩm chính: viền sáng + biểu tượng + chấm đỏ để nổi hơn các mục khác.
+        <Link key={href} href={href} title={DESC[href]} aria-current={active(path, href) ? "page" : undefined}
+          className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-extrabold text-white ring-1 transition xl:text-sm ${active(path, href) ? "bg-white/25 ring-white/70" : "bg-white/10 ring-white/40 hover:bg-white/20 hover:ring-white/70"}`}>
+          <Icon name="test" className="h-4 w-4" />{label}
+          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-navy-deep" aria-hidden="true" />
+        </Link>
+      ) : (
         <Link key={href} href={href} title={DESC[href]} aria-current={active(path, href) ? "page" : undefined} className={pill(active(path, href))}>{label}</Link>
       ))}
       <div ref={box} className="relative">

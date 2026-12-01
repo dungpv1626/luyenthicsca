@@ -38,10 +38,10 @@ export function TutorDock({ signedIn }: { signedIn: boolean }) {
         aria-label="Mở Gia sư AI"
         title="Gia sư AI"
         onClick={() => { setMounted(true); setOpen(!open); }}
-        className={`fixed right-0 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-l-2xl bg-brand px-2 py-3 text-white shadow-lg transition hover:pr-3 focus-visible:outline-2 focus-visible:outline-offset-2 ${open ? "pointer-events-none opacity-0" : ""}`}
+        className={`fixed right-0 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-2 rounded-l-2xl bg-red-500 px-3 py-5 text-white shadow-xl shadow-red-500/30 transition hover:pr-4 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 ${open ? "pointer-events-none opacity-0" : ""}`}
       >
-        <Icon name="sparkles" className="h-5 w-5" />
-        <span className="text-xs font-extrabold tracking-wider [writing-mode:vertical-rl]">AI</span>
+        <Icon name="sparkles" className="h-6 w-6" />
+        <span className="text-sm font-extrabold tracking-widest [writing-mode:vertical-rl]">Gia sư AI</span>
       </button>
 
       {open && <div className="fixed inset-0 z-40 bg-ink/20 sm:hidden" onMouseDown={() => setOpen(false)} aria-hidden="true" />}
