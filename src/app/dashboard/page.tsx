@@ -23,18 +23,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     db.from("profiles").select("target, exam_date").eq("id", me.id).single(),
     getSkillProfile(me.id),
     db.from("attempts").select("id, title, started_at, duration_sec").eq("user_id", me.id).is("submitted_at", null).neq("kind", "practice").order("started_at", { ascending: false }).limit(1),
-    db.from("study_plans").select("id, target_readiness, weeks, minutes_per_day").eq("user_id", me.id).eq("active", true).maybeSingle(),
+    db.from("study_plans").select("id, target_readiness").eq("user_id", me.id).eq("active", true).maybeSingle(),
     db.from("attempts").select("id, title, readiness, submitted_at, breakdown").eq("user_id", me.id).not("submitted_at", "is", null).order("submitted_at", { ascending: false }).limit(5),
     getJourney(me.id),
   ]);
-  // Toàn bộ nhiệm vụ của lộ trình (≤ 24 tuần, vài trăm dòng): đủ để tính tiến độ, quá hạn và việc sắp tới ngay tại Tổng quan.
-  const { data: tasks } = plan ? await db.from("plan_tasks").select("id, title, subject, due_date, done_at").eq("plan_id", plan.id).order("due_date").limit(2000) : { data: [] };
-  const all = tasks ?? [];
-  const todo = all.filter((t) => !t.done_at && t.due_date <= today);
-  const doneCount = all.filter((t) => t.done_at).length;
-  const pct = all.length ? Math.round((doneCount / all.length) * 100) : 0;
-  const overdue = all.filter((t) => !t.done_at && t.due_date < today).length;
-  const upcoming = all.filter((t) => !t.done_at && t.due_date > today).slice(0, 3);
+  const { data: tasks } = plan ? await db.from("plan_tasks").select("*").eq("plan_id", plan.id).lte("due_date", today).order("due_date").limit(40) : { data: [] };
+  const todo = (tasks ?? []).filter((t) => !t.done_at && t.due_date <= today);
   const gap = plan && sk.latestReadiness !== null ? plan.target_readiness - sk.latestReadiness : null;
   const onboardSteps = [
     { done: sk.attempts.length > 0, title: "Làm Quick Test 15 phút", desc: "Biết ngay điểm mạnh – điểm yếu của bạn.", href: "/quick-test", cta: "Làm ngay" },
@@ -92,21 +86,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         </section>
       )}
 
-      <section id="nhiem-vu" className="card scroll-mt-20 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Lộ trình hôm nay</h2>
-          {plan && <Link href="/lo-trinh" className="inline-block py-2 text-sm font-semibold text-brand-text hover:underline">Xem cả tuần →</Link>}
-        </div>
-        {plan && all.length > 0 && (
-          <div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-              <p><b className="text-lg font-black text-navy">{pct}%</b> <span className="text-muted">· {doneCount}/{all.length} nhiệm vụ · {plan.weeks} tuần, {plan.minutes_per_day} phút/ngày</span></p>
-              {overdue > 0 && <span className="chip !bg-danger-bg !px-2 !py-0.5 !text-xs !text-danger">{overdue} nhiệm vụ quá hạn</span>}
-            </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></div>
-          </div>
-        )}
-        {!plan ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-soft p-4"><p className="text-sm">Chưa có lộ trình học. Để AI lên kế hoạch theo điểm yếu của bạn.</p><Link href="/lo-trinh#tao-lo-trinh" className="btn"><Icon name="sparkles" className="h-4 w-4" />Tạo lộ trình</Link></div>
+      <section id="nhiem-vu" className="card scroll-mt-20">
+        <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">Nhiệm vụ hôm nay</h2><Link href="/lo-trinh" className="inline-block py-2 text-sm font-semibold text-brand-text hover:underline">Lộ trình →</Link></div>
+        {!plan ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-soft p-4"><p className="text-sm">Chưa có lộ trình học. Để AI lên kế hoạch theo điểm yếu của bạn.</p><Link href="/lo-trinh" className="btn"><Icon name="sparkles" className="h-4 w-4" />Tạo lộ trình</Link></div>
           : todo.length === 0 ? <p className="text-sm text-slate-600">Bạn đã hoàn thành nhiệm vụ hôm nay.</p>
           : <ul className="divide-y divide-slate-100">{todo.slice(0, 6).map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
@@ -114,15 +96,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <div className="min-w-0 flex-1"><p className="truncate font-medium">{t.title}</p><p className="text-xs text-muted">{subjectName(t.subject)}{t.due_date < today && <span className="ml-2 font-semibold text-red-600">Quá hạn</span>}</p></div>
                 <form action={startTaskAction.bind(null, t.id)}><SubmitButton className="btn btn-sm" pendingText="Đang mở…">Làm ngay</SubmitButton></form>
               </li>))}</ul>}
-        {todo.length > 6 && <p className="text-xs text-muted">Còn {todo.length - 6} nhiệm vụ khác. <Link href="/lo-trinh" className="font-semibold text-brand-text hover:underline">Xem trong lịch tuần</Link></p>}
-        {upcoming.length > 0 && (
-          <div className="border-t border-slate-100 pt-3">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">Sắp tới</p>
-            <ul className="space-y-1 text-sm">{upcoming.map((t) => (
-              <li key={t.id} className="flex items-center gap-3"><span className="w-20 shrink-0 font-semibold text-brand-text">{new Date(t.due_date).toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })}</span><span className="min-w-0 flex-1 truncate">{t.title}</span><span className="hidden text-xs text-muted sm:block">{subjectName(t.subject)}</span></li>
-            ))}</ul>
-          </div>
-        )}
       </section>
 
       {sk.attempts.length > 0 && <div className="grid gap-4 md:grid-cols-3">
