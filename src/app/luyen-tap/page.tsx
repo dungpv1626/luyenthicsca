@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { requireMe } from "@/lib/auth";
 import { SubmitButton } from "@/components/SubmitButton";
-import { adminDb } from "@/lib/supabase/admin";
 import { wrongQuestionIds } from "@/lib/exam";
 import { getSkillProfile } from "@/lib/skills";
 import { PracticeFilters } from "@/components/PracticeFilters";
@@ -19,11 +18,9 @@ export const metadata = { title: "Luyện tập theo chủ đề" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; subject?: string; module?: string; track?: string }> }) {
   const me = await requireMe("/luyen-tap");
   const { error, subject: qSubject = "", module: qModule = "", track: qTrack = "" } = await searchParams;
-  const [{ data: topics }, wrong, sk, stats] = await Promise.all([adminDb().from("questions").select("subject, topic").eq("status", "approved").limit(20000), wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats()]);
+  const [wrong, sk, stats] = await Promise.all([wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats()]);
   const tsub = (["math", "physics", "chemistry", "chinese"].includes(qSubject) ? qSubject : "math") as SylSubject;
-  const bySubject: Record<string, string[]> = {};
-  for (const t of topics ?? []) { const a = (bySubject[t.subject] ??= []); if (!a.includes(t.topic)) a.push(t.topic); }
-  for (const k of Object.keys(bySubject)) bySubject[k].sort((a, b) => a.localeCompare(b, "vi"));
+  const bySubject = stats.rawTopics;
   return (
     <div>
       <PageHeader en="Practice" vi="Ngân hàng câu hỏi">Học theo chuyên đề của đề cương CSCA, hoặc tự chọn môn, độ khó và số câu. Mỗi câu có giải thích; câu sai được lưu để luyện lại.</PageHeader>
