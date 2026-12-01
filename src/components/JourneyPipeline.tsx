@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import type { Stage } from "@/lib/journey";
 
@@ -19,7 +19,7 @@ type P = { x: number; y: number };
 /** Nối các điểm bằng đường cong ngang (tiếp tuyến nằm ngang tại mỗi ghim) để chữ dưới ghim không đè lên đường. */
 const roadPath = (pts: P[]) => pts.slice(1).reduce((d, b, k) => { const a = pts[k], dx = (b.x - a.x) / 2; return `${d} C ${a.x + dx} ${a.y} ${b.x - dx} ${b.y} ${b.x} ${b.y}`; }, `M ${pts[0].x} ${pts[0].y}`);
 
-function Card({ s, i }: { s: Stage; i: number }) {
+function Card({ s, i, showcase = false }: { s: Stage; i: number; showcase?: boolean }) {
   const pct = s.progress.total ? Math.round((s.progress.done / s.progress.total) * 100) : 0;
   const c = colorOf(i);
   return (
@@ -43,10 +43,10 @@ function Card({ s, i }: { s: Stage; i: number }) {
           ))}
         </ul>
       )}
-      <div className="mt-3">
+      {!showcase && <div className="mt-3">
         {s.status === "current" ? <Link href={s.cta.href} className="btn w-full">{s.cta.label} <Icon name="arrow" className="h-4 w-4" /></Link>
           : <Link href={s.cta.href} className="inline-flex min-h-[2.5rem] items-center text-sm font-semibold text-brand-text hover:underline">{s.status === "done" ? "Làm thêm" : "Xem chặng này"} →</Link>}
-      </div>
+      </div>}
     </article>
   );
 }
@@ -70,10 +70,18 @@ function Pin({ s, i, size = 44 }: { s: Stage; i: number; size?: number }) {
  * chặng đang đi có vòng sáng và nhãn "Bạn ở đây". Rê chuột / chạm / Tab tới ghim nào thì ghim đó nhảy lên,
  * vầng sáng trên bản đồ trượt tới và thẻ chi tiết bên dưới đổi theo chặng đó. Điện thoại: con đường dọc.
  */
-export function JourneyPipeline({ journey }: { journey: J }) {
+export function JourneyPipeline({ journey, showcase = false }: { journey: J; showcase?: boolean }) {
   const { stages, currentIndex, doneCount, allDone, examDays } = journey;
   const n = stages.length, cur = stages[currentIndex];
   const [sel, setSel] = useState(currentIndex);
+  // Bản minh họa (trang chủ): tự đi lần lượt qua các chặng cho tới khi người xem tự rê chuột / chạm; tắt khi giảm chuyển động.
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (!showcase || touched || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setSel((k) => (k + 1) % n), 2800);
+    return () => clearInterval(t);
+  }, [showcase, touched, n]);
+  const pick = (i: number) => { setTouched(true); setSel(i); };
   const pts = stages.map((_, i) => pointOf(i));
   const full = roadPath([START, ...pts, END]);
   const walked = roadPath(allDone ? [START, ...pts, END] : [START, ...pts.slice(0, currentIndex + 1)]);
@@ -83,22 +91,29 @@ export function JourneyPipeline({ journey }: { journey: J }) {
   return (
     <section aria-labelledby="journey-title" className="card !p-4 sm:!p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        {showcase ? (
+          <div className="max-w-2xl">
+            <p className="eyebrow">Your journey</p>
+            <h2 id="journey-title" className="mt-2 text-3xl font-extrabold leading-tight text-navy sm:text-4xl">6 chặng từ bài thi đầu tiên đến ngày thi</h2>
+            <p className="mt-2 text-slate-600">Mỗi học viên có một bản đồ riêng: hệ thống tự đánh dấu chặng đã đi, chặng đang đi và chỉ việc cần làm tiếp. Dưới đây là ví dụ hành trình của một học viên.</p>
+          </div>
+        ) : <div>
           <p className="eyebrow">Hành trình ôn thi</p>
           <h2 id="journey-title" className="text-xl font-extrabold text-navy">{allDone ? "Bạn đã về đích mọi chặng" : `Bạn đang ở chặng ${cur.no}: ${cur.title}`}</h2>
           <p className="mt-1 text-sm text-slate-600">Đã đi <b>{doneCount}/{n}</b> chặng{!allDone && <>. Còn <b>{n - doneCount}</b> chặng nữa tới đích</>}.</p>
-        </div>
+        </div>}
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-gradient-to-r from-emerald-400 to-blue-500" />Đã đi</span>
           <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-2.5 rounded-full bg-brand ring-4 ring-brand/25" />Đang đi</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-slate-700" />Sắp đi</span>
+          {showcase && <Link href="/quick-test" className="btn ml-1">Bắt đầu chặng 1 miễn phí <Icon name="arrow" className="h-4 w-4" /></Link>}
           {examDays != null && examDays >= 0 && <span className="chip !px-3 !py-1.5 text-sm"><Icon name="clock" className="mr-1 h-4 w-4" />Còn {examDays} ngày đến kỳ thi</span>}
         </div>
       </div>
 
       {/* Máy tính bảng / máy tính: bản đồ ngang */}
       <div className="mt-5 hidden md:block">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-soft via-surface to-success-bg" style={{ aspectRatio: `${W} / ${H}` }} onMouseLeave={() => setSel(currentIndex)}>
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-soft via-surface to-success-bg" style={{ aspectRatio: `${W} / ${H}` }} onMouseLeave={() => { if (!showcase) setSel(currentIndex); }}>
           <div aria-hidden="true" className="dots absolute inset-0 opacity-60" />
           {/* vầng sáng trượt theo ghim đang xem (hiệu ứng "bản đồ nhảy tới") */}
           <div aria-hidden="true" className="pointer-events-none absolute h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl transition-all duration-500 ease-out"
@@ -125,7 +140,7 @@ export function JourneyPipeline({ journey }: { journey: J }) {
             return (
               <div key={s.key} className="absolute" style={{ left: pct(p.x, W), top: pct(p.y, H) }}>
                 {isCur && <span aria-hidden="true" className="pin-pulse absolute left-0 top-0 h-10 w-10 rounded-full" style={{ background: colorOf(i) }} />}
-                <button type="button" onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)}
+                <button type="button" onMouseEnter={() => pick(i)} onFocus={() => pick(i)} onClick={() => pick(i)}
                   aria-pressed={on} aria-current={isCur ? "step" : undefined}
                   aria-label={`Chặng ${s.no}: ${s.title}, ${STATUS[s.status]}`}
                   className={`absolute bottom-0 left-0 -translate-x-1/2 origin-bottom rounded-full transition-transform duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 ${on ? "scale-125" : "hover:scale-110"}`}>
@@ -133,7 +148,7 @@ export function JourneyPipeline({ journey }: { journey: J }) {
                 </button>
                 {isCur && (
                   <span aria-hidden="true" className="float pointer-events-none absolute bottom-[5.3rem] left-0 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-navy-deep px-2.5 py-1 text-[11px] font-bold text-white shadow-lg">
-                    <Icon name="send" className="h-3.5 w-3.5" />Bạn ở đây
+                    <Icon name="send" className="h-3.5 w-3.5" />{showcase ? "Đang ở đây" : "Bạn ở đây"}
                   </span>
                 )}
                 <span aria-hidden="true" className={`pointer-events-none absolute left-0 top-5 w-28 -translate-x-1/2 rounded-xl px-2 py-1 text-center leading-tight shadow-sm transition lg:w-36 ${on ? "bg-surface ring-2" : "bg-surface/85"}`} style={on ? { ["--tw-ring-color" as string]: colorOf(i) } : undefined}>
@@ -146,11 +161,11 @@ export function JourneyPipeline({ journey }: { journey: J }) {
         </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_16rem]">
-          <div key={sel} className="page-in"><Card s={stages[sel]} i={sel} /></div>
+          <div key={sel} className="page-in"><Card s={stages[sel]} i={sel} showcase={showcase} /></div>
           <ol className="hidden space-y-1.5 lg:block" aria-label="Các chặng">
             {stages.map((s, i) => (
               <li key={s.key}>
-                <button type="button" onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)}
+                <button type="button" onMouseEnter={() => pick(i)} onFocus={() => pick(i)} onClick={() => pick(i)}
                   className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition ${sel === i ? "bg-surface shadow ring-1 ring-slate-200" : "hover:bg-surface/70"}`}>
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-extrabold text-white" style={{ background: colorOf(i), opacity: s.status === "todo" ? 0.5 : 1 }}>{s.status === "done" ? "✓" : s.no}</span>
                   <span className={`min-w-0 flex-1 truncate font-semibold ${s.status === "todo" ? "text-muted" : "text-ink"}`}>{s.title}</span>
@@ -177,8 +192,14 @@ export function JourneyPipeline({ journey }: { journey: J }) {
                 )}
               </div>
               <div className="min-w-0 flex-1 pb-4">
-                {i === currentIndex && !allDone && <p className="mb-1 flex items-center gap-1 text-xs font-bold text-brand-text"><span className="float"><Icon name="send" className="h-4 w-4" /></span>Bạn ở đây</p>}
-                <Card s={s} i={i} />
+                {i === currentIndex && !allDone && <p className="mb-1 flex items-center gap-1 text-xs font-bold text-brand-text"><span className="float"><Icon name="send" className="h-4 w-4" /></span>{showcase ? "Đang ở đây" : "Bạn ở đây"}</p>}
+                {showcase ? (
+                  <div className="pt-1">
+                    <p className="text-xs font-bold uppercase tracking-wider" style={{ color: colorOf(i) }}>Chặng {s.no} · {STATUS[s.status]}</p>
+                    <p className="font-extrabold text-navy">{s.title}</p>
+                    <p className="text-sm text-slate-600">{s.desc}</p>
+                  </div>
+                ) : <Card s={s} i={i} />}
               </div>
             </li>
           );

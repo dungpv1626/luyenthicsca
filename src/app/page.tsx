@@ -11,14 +11,16 @@ import { SectionTitle } from "@/components/Section";
 import { DailyQuestion, type DailyQ } from "@/components/DailyQuestion";
 import { HeroSlides } from "@/components/HeroSlides";
 import { SubjectArt } from "@/components/art/SubjectArt";
+import { JourneyPipeline } from "@/components/JourneyPipeline";
+import { buildJourney } from "@/lib/journey";
 
-const STEPS = [
-  ["test", "Thi thử", "Quick Test 15 phút"],
-  ["check", "Chấm điểm", "Tự động, tức thì"],
-  ["sparkles", "AI phân tích", "Điểm mạnh – điểm yếu"],
-  ["route", "Lộ trình", "Nhiệm vụ mỗi ngày"],
-  ["chart", "Thi lại", "So sánh tiến bộ"],
-] as const;
+/** Hành trình ví dụ cho trang chủ: đã đo năng lực và đặt lộ trình, đang vá lỗ hổng chuyên đề (3/6 buổi). */
+const SAMPLE_JOURNEY = buildJourney({
+  hasQuick: true, hasTarget: true, hasExamDate: true, hasPlan: true, examDate: null, todayISO: "2026-01-01",
+  practiceCount: 3, weak: [{ subject: "math", topic: "Hàm số", pct: 45 }, { subject: "physics", topic: "Điện học", pct: 52 }],
+  levelAttempts: 0, bestLevelReadiness: null, recommendedLevel: 2, recommendedLevelName: "Cơ bản",
+  simCount: 0, bestSim: null, targetScore: 80,
+});
 
 const SUBJECT_CARDS = [
   ["math", "Toán", "Đại số, hàm số, xác suất, hình học, giải tích…"],
@@ -118,22 +120,8 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ===== QUY TRÌNH ===== */}
-      <section className="relative isolate overflow-hidden rounded-3xl border border-slate-200/70 bg-surface px-5 py-10 shadow-[var(--shadow-card)] sm:rounded-[2rem] sm:px-10 sm:py-14">
-        <Reveal><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="eyebrow">How it works</p><h2 className="mt-2 max-w-xl text-navy text-3xl font-extrabold leading-tight sm:text-4xl">Từ bài thi đầu tiên đến ngày bạn sẵn sàng</h2></div><Link href="/quick-test" className="btn">Bắt đầu ngay <Icon name="arrow" className="h-4 w-4" /></Link></div></Reveal>
-        <ol className="relative mt-12 grid gap-x-4 gap-y-9 md:grid-cols-5">
-          <span className="pointer-events-none absolute left-[10%] right-[10%] top-0 hidden h-0.5 -translate-y-1/2 bg-gradient-to-r from-brand/0 via-brand/40 to-brand/0 md:block" aria-hidden="true" />
-          {STEPS.map(([icon, t, d], i) => (
-            <Reveal key={t} as="li" delay={i * 110} className="relative">
-              <div className="group relative h-full rounded-2xl border border-slate-200 bg-canvas p-4 pt-12 transition duration-300 hover:-translate-y-1.5 hover:border-brand/40 sm:p-5 sm:pt-14">
-                <span className="absolute left-4 top-0 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-2xl bg-brand text-white shadow-[var(--shadow-glow)] transition group-hover:rotate-6 sm:left-5"><Icon name={icon} className="h-6 w-6" /></span>
-                <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl" aria-hidden="true"><span className="absolute -bottom-4 right-2 select-none text-[5.5rem] font-black leading-none text-brand/[0.07] transition group-hover:text-brand/15">{i + 1}</span></span>
-                <h3 className="relative text-lg font-extrabold">{t}</h3><p className="relative mt-1 text-sm text-slate-600">{d}</p>
-              </div>
-            </Reveal>
-          ))}
-        </ol>
-      </section>
+      {/* ===== HÀNH TRÌNH (bản đồ chỉ đường, dữ liệu ví dụ) ===== */}
+      <Reveal><JourneyPipeline journey={SAMPLE_JOURNEY} showcase /></Reveal>
 
       {/* ===== TÍNH NĂNG (BENTO) ===== */}
       <section>
