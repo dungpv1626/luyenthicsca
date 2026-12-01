@@ -26,17 +26,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       <PageHeader en="Practice" vi="Ngân hàng câu hỏi">Học theo chuyên đề của đề cương CSCA, hoặc tự chọn môn, độ khó và số câu. Mỗi câu có giải thích; câu sai được lưu để luyện lại.</PageHeader>
       <p className="rounded-2xl bg-brand-soft p-4 text-sm text-slate-700"><b>Luyện tập theo chuyên đề miễn phí cho mọi gói.</b> Các gói trả phí khác nhau ở phần <Link href="/thi-thu" className="font-semibold text-brand-text hover:underline">Thi thử</Link>: đề cấp 2–4, đề mô phỏng thi thật và số lượt Gia sư AI. <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">So sánh các gói</Link>.</p>
       {error && <p className="mb-4 rounded-xl bg-warning-bg p-3 text-sm text-warning">Chưa có câu hỏi phù hợp với lựa chọn này. Hãy thử bộ lọc khác.</p>}
-      {sk.weak.length > 0 && (
-        <section className="card mb-6 !p-4" aria-label="Chủ đề nên ôn">
-          <p className="text-sm font-extrabold text-navy">Chủ đề nên ôn <span className="font-normal text-muted">· dựa trên các bài bạn đã làm, bấm để luyện 10 câu</span></p>
-          <div className="mt-2 flex flex-wrap gap-2">{sk.weak.map((t) => (
-            <form key={t.subject + t.topic} action={startPracticeAction}><input type="hidden" name="subject" value={t.subject} /><input type="hidden" name="topic" value={t.topic} /><input type="hidden" name="count" value="10" />
-              <button className="inline-flex min-h-[2.75rem] items-center gap-2 rounded-full border border-red-200 bg-danger-bg px-4 text-sm font-semibold text-red-800 transition hover:-translate-y-0.5 hover:border-red-400">{t.topic}<span className="text-xs font-bold text-red-600">{t.pct}%</span></button></form>))}
-          </div>
-        </section>
-      )}
-      <TopicExplorer subject={tsub} stats={stats} track={qTrack === "humanities" ? "humanities" : "science"} />
-      <h2 className="mb-3 text-lg font-extrabold text-navy">Hoặc chọn bộ lọc tự do</h2>
+      <section aria-labelledby="loc-tu-do" className="my-6">
+      <h2 id="loc-tu-do" className="mb-3 text-lg font-extrabold text-navy">Chọn bộ lọc tự do</h2>
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <form action={startPracticeAction} className="card space-y-4">
           <PracticeFilters bySubject={bySubject} subjects={SUBJECTS} difficulties={DIFFICULTY} modules={Object.fromEntries(Object.entries(MODULES).map(([k, v]) => [k, v.map((m) => ({ key: m.key, name: m.name }))]))} defaultSubject={qSubject} defaultModule={qModule} />
@@ -48,6 +39,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <SubmitButton disabled={!wrong.length} className="btn w-full" pendingText="Đang chọn câu hỏi…">Luyện lại tối đa 20 câu</SubmitButton>
         </form>
       </div>
+      </section>
+      {sk.weak.length > 0 && (
+        <section className="card mb-6 !p-4" aria-label="Chủ đề nên ôn">
+          <p className="text-sm font-extrabold text-navy">Chủ đề nên ôn <span className="font-normal text-muted">· dựa trên các bài bạn đã làm, bấm để luyện 10 câu</span></p>
+          <div className="mt-2 flex flex-wrap gap-2">{sk.weak.map((t) => (
+            <form key={t.subject + t.topic} action={startPracticeAction}><input type="hidden" name="subject" value={t.subject} /><input type="hidden" name="topic" value={t.topic} /><input type="hidden" name="count" value="10" />
+              <button className="inline-flex min-h-[2.75rem] items-center gap-2 rounded-full border border-red-200 bg-danger-bg px-4 text-sm font-semibold text-red-800 transition hover:-translate-y-0.5 hover:border-red-400">{t.topic}<span className="text-xs font-bold text-red-600">{t.pct}%</span></button></form>))}
+          </div>
+        </section>
+      )}
+      <TopicExplorer subject={tsub} stats={stats} track={qTrack === "humanities" ? "humanities" : "science"} />
     </div>
   );
 }
