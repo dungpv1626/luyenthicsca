@@ -3,7 +3,7 @@ import { useRef, useState, useTransition, useEffect } from "react";
 import { askTutor, type ChatMsg } from "@/app/tutor-actions";
 import { Icon } from "./Icon";
 
-export function TutorChat({ ctx, suggestions = [], compact = false }: { ctx?: { attemptId: string; questionId: string }; suggestions?: string[]; compact?: boolean }) {
+export function TutorChat({ ctx, suggestions = [], compact = false, dock = false }: { ctx?: { attemptId: string; questionId: string }; suggestions?: string[]; compact?: boolean; dock?: boolean }) {
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -26,8 +26,8 @@ export function TutorChat({ ctx, suggestions = [], compact = false }: { ctx?: { 
   }
 
   return (
-    <div className={`flex flex-col ${compact ? "" : "card !p-0 overflow-hidden"}`}>
-      <div className={`space-y-3 overflow-y-auto p-4 ${compact ? "max-h-72" : "h-[26rem]"}`}>
+    <div className={`flex flex-col ${dock ? "min-h-0 flex-1" : compact ? "" : "card !p-0 overflow-hidden"}`}>
+      <div className={`space-y-3 overflow-y-auto p-4 ${dock ? "min-h-0 flex-1" : compact ? "max-h-72" : "h-[26rem]"}`}>
         {!msgs.length && (
           <div className="py-4 text-center text-sm text-muted">
             <span className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-full bg-brand text-white"><Icon name="sparkles" /></span>

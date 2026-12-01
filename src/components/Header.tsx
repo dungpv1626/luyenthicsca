@@ -12,11 +12,12 @@ export type PlanBadge = { label: string; days: number | null; paid: boolean } | 
 
 export function Header({ me, plan = null }: { me: Me | null; plan?: PlanBadge }) {
   const staff = !!me && isStaff(me.role);
+  const student = !!me && !staff;
   return (
     <HeaderShell>
       <div className="relative mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-        <Link href="/" className="mr-1 shrink-0"><Logo light /></Link>
-        <DesktopNav />
+        <Link href={student ? "/dashboard" : "/"} className="mr-1 shrink-0" aria-label={student ? "Tổng quan" : "Trang chủ"}><Logo light /></Link>
+        <DesktopNav student={student} />
         <div className="ml-auto flex items-center gap-2 text-sm lg:ml-0">
           {staff
             ? <Link href="/admin" className="btn-light !px-4">Trang quản trị</Link>
@@ -30,7 +31,7 @@ export function Header({ me, plan = null }: { me: Me | null; plan?: PlanBadge })
             <Link href="/dang-nhap" className="whitespace-nowrap rounded-full border border-white/40 px-4 py-2 font-semibold text-white transition hover:bg-white/10">Đăng nhập</Link>
           )}
           <ThemeToggle onDark />
-          <MobileMenu />
+          <MobileMenu student={student} />
         </div>
       </div>
     </HeaderShell>

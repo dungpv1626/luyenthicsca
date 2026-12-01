@@ -4,17 +4,29 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
-export const NAV = [
+/**
+ * Học viên đã đăng nhập: "Tổng quan" đứng đầu làm điểm xuất phát (cho biết hôm nay làm gì), tiếp theo là vòng học
+ * Thi thử → Luyện tập → Lộ trình → Hồ sơ năng lực; nội dung đọc thêm gom vào "Khám phá".
+ * Gia sư AI không nằm trên menu mà là thẻ nổi ở mép phải (TutorDock), mở được ở mọi trang.
+ */
+const STUDENT_NAV = [
+  ["/dashboard", "Tổng quan"],
   ["/thi-thu", "Thi thử"],
   ["/luyen-tap", "Luyện tập"],
   ["/lo-trinh", "Lộ trình"],
   ["/ai", "Hồ sơ năng lực"],
-  ["/gia-su", "Gia sư AI"],
+] as const;
+const GUEST_NAV = [
+  ["/thi-thu", "Thi thử"],
+  ["/luyen-tap", "Luyện tập"],
+  ["/lo-trinh", "Lộ trình"],
   ["/truong", "Trường & Học bổng"],
+  ["/bang-gia", "Bảng giá"],
 ] as const;
 
 /** Mô tả một dòng cho từng mục, để phân biệt các cửa vào gần nghĩa nhau. */
 const DESC: Record<string, string> = {
+  "/dashboard": "Bắt đầu ở đây: việc cần làm hôm nay và tiến độ",
   "/thi-thu": "Đề đầy đủ mô phỏng kỳ thi, chấm điểm và phân tích",
   "/luyen-tap": "Luyện từng môn, từng chủ đề, làm nhanh",
   "/lo-trinh": "Kế hoạch học hằng ngày theo điểm yếu",
@@ -24,17 +36,25 @@ const DESC: Record<string, string> = {
 };
 
 /** Nhóm "Khám phá": nội dung giới thiệu và đọc thêm, đi cùng menu thả xuống. */
-export const EXPLORE = [
+const STUDENT_EXPLORE = [
+  ["/truong", "Trường & Học bổng"],
   ["/csca", "CSCA là gì?"],
   ["/blog", "Blog"],
   ["/academy", "Academy"],
   ["/bang-gia", "Bảng giá"],
 ] as const;
+const GUEST_EXPLORE = [
+  ["/csca", "CSCA là gì?"],
+  ["/blog", "Blog"],
+  ["/academy", "Academy"],
+] as const;
+const menus = (student: boolean) => (student ? { nav: STUDENT_NAV, explore: STUDENT_EXPLORE } : { nav: GUEST_NAV, explore: GUEST_EXPLORE });
 
 const active = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
-export function DesktopNav() {
+export function DesktopNav({ student = false }: { student?: boolean }) {
   const path = usePathname();
+  const { nav: NAV, explore: EXPLORE } = menus(student);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const exploreActive = EXPLORE.some(([href]) => active(path, href));
@@ -68,9 +88,10 @@ export function DesktopNav() {
   );
 }
 
-export function MobileMenu() {
+export function MobileMenu({ student = false }: { student?: boolean }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
+  const { nav: NAV, explore: EXPLORE } = menus(student);
   const item = (href: string, label: string) => (
     <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={active(path, href) ? "page" : undefined} className={`rounded-xl px-3 py-2.5 font-semibold ${active(path, href) ? "bg-brand-soft text-brand-text" : ""}`}>{label}{DESC[href] && <span className="block text-xs font-normal text-muted">{DESC[href]}</span>}</Link>
   );
@@ -90,8 +111,8 @@ export function MobileMenu() {
   );
 }
 
-const TABS = [["/thi-thu", "test", "Thi thử"], ["/luyen-tap", "pencil", "Luyện tập"], ["/gia-su", "sparkles", "Gia sư"]] as const;
-const MORE = [["/", "Trang chủ"], ["/lo-trinh", "Lộ trình"], ["/ai", "Hồ sơ năng lực"], ["/truong", "Trường & Học bổng"], ["/csca", "CSCA là gì?"], ["/blog", "Blog"], ["/academy", "Academy"], ["/bang-gia", "Bảng giá"]] as const;
+const TABS = [["/thi-thu", "test", "Thi thử"], ["/luyen-tap", "pencil", "Luyện tập"], ["/lo-trinh", "route", "Lộ trình"]] as const;
+const MORE = [["/", "Trang chủ"], ["/ai", "Hồ sơ năng lực"], ["/gia-su", "Gia sư AI"], ["/truong", "Trường & Học bổng"], ["/csca", "CSCA là gì?"], ["/blog", "Blog"], ["/academy", "Academy"], ["/bang-gia", "Bảng giá"]] as const;
 
 export function BottomNav() {
   const path = usePathname();
