@@ -4,6 +4,8 @@ import { canOpenPaidTest } from "./plans";
 import { generateReport } from "./ai";
 import { scoreAttempt, type ScoredQuestion } from "./scoring";
 import { QUICK_TEST, SUBJECT_KEYS, type Difficulty, type Subject } from "./constants";
+import { countLimited } from "./practice-limit";
+import type { Access } from "./plans";
 import { classify, topicByKey, zhTrackOf, type ZhTrack } from "./syllabus";
 import { mixFor, pickPractice, poolAccuracy, type Cand } from "./practice-pick";
 
@@ -58,7 +60,7 @@ async function practiceHistory(userId: string) {
  * `userId` (chỉ buổi luyện tập): ưu tiên câu chưa làm đúng gần đây và, khi không chọn độ khó, chia độ khó theo
  * độ chính xác của học viên trên chính bể câu này (xem practice-pick.ts). Quick Test, đề ghép thì không truyền.
  */
-export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string; module?: string; topicKey?: string; track?: ZhTrack; difficulty?: Difficulty; count: number; userId?: string }) {
+export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string; module?: string; topicKey?: string; track?: ZhTrack; difficulty?: Difficulty; difficulties?: Difficulty[]; count: number; userId?: string }) {
   const subjects = opts.subjects?.length ? opts.subjects : SUBJECT_KEYS;
   type Row = Cand & { topic?: string | null; subtopic?: string | null };
   const top = opts.topicKey && opts.subjects?.length === 1 ? topicByKey(opts.subjects[0], opts.topicKey) : null;
@@ -70,6 +72,7 @@ export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string
     if (opts.topic) q = q.eq("topic", opts.topic);
     if (mod) q = q.eq("module", mod);
     if (opts.difficulty) q = q.eq("difficulty", opts.difficulty);
+    else if (opts.difficulties?.length) q = q.in("difficulty", opts.difficulties);
     return q;
   };
   let pool = await fetchPool<Row>(filter, top ? "id, subject, difficulty, topic, subtopic" : "id, subject, difficulty");
@@ -86,6 +89,29 @@ export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string
   const mix = opts.difficulty ? null : mixFor(poolAccuracy(pool.map((r) => r.id), h.answered, h.wrong));
   return pickPractice(pool, { count: opts.count, seen: h.seen, mix });
 }
+
+/**
+ * Số câu luyện tập hôm nay (giờ Việt Nam) tính vào hạn mức gói Miễn phí: buổi luyện tự chọn, không tính luyện lại câu sai
+ * và nhiệm vụ lộ trình; với Basic chỉ đếm câu thuộc môn chưa mở (xem practice-limit.ts).
+ */
+export async function practiceUsedToday(userId: string, access: Access): Promise<number> {
+  if (access.fullUntil) return 0;
+  const db = adminDb();
+  const since = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}T00:00:00+07:00`).toISOString();
+  const { data } = await db.from("attempts").select("question_ids, title").eq("user_id", userId).eq("kind", "practice")
+    .is("plan_task_id", null).neq("title", WRONG_PRACTICE_TITLE).gte("started_at", since).limit(200);
+  const ids = (data ?? []).flatMap((a) => (a.question_ids ?? []) as string[]);
+  if (!ids.length) return 0;
+  if (!Object.keys(access.subjects).length) return ids.length; // gói Miễn phí: mọi câu đều tính
+  const subj = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: qs } = await db.from("questions").select("id, subject").in("id", ids.slice(i, i + 200));
+    for (const q of qs ?? []) subj.set(q.id, q.subject);
+  }
+  return countLimited(access, ids.map((id) => subj.get(id)));
+}
+
+export const WRONG_PRACTICE_TITLE = "Luyện lại câu đã sai";
 
 export async function createAttempt(p: {
   userId: string;

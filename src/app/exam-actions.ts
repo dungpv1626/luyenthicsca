@@ -2,7 +2,9 @@
 import { redirect } from "next/navigation";
 import { requireMe } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
-import { canAccessTest, createAttempt, pickQuestions, startQuickTest, submitAttempt, wrongQuestionIds } from "@/lib/exam";
+import { canAccessTest, createAttempt, pickQuestions, practiceUsedToday, startQuickTest, submitAttempt, WRONG_PRACTICE_TITLE, wrongQuestionIds } from "@/lib/exam";
+import { getAccess } from "@/lib/entitlement";
+import { grantPractice, practiceUnlimited } from "@/lib/practice-limit";
 import { SUBJECT_KEYS, type Difficulty, type Subject } from "@/lib/constants";
 
 export async function startQuickTestAction() {
@@ -26,20 +28,28 @@ export async function startPracticeAction(fd: FormData) {
   const track = fd.get("track") === "humanities" ? "humanities" : fd.get("track") === "science" ? "science" : undefined;
   const count = Math.min(50, Math.max(5, Number(fd.get("count")) || 10));
   const wrongMode = fd.get("mode") === "wrong";
-  const ids = wrongMode
-    ? (await wrongQuestionIds(me.id)).slice(0, count)
-    : await pickQuestions({
-        subjects: SUBJECT_KEYS.includes(subject as Subject) ? [subject as Subject] : undefined,
-        difficulty: ["easy", "medium", "hard"].includes(difficulty) ? (difficulty as Difficulty) : undefined,
-        topic: topic || undefined,
-        module: /^[a-z_]{2,20}$/.test(mod) ? mod : undefined,
-        topicKey: /^[a-z_]{2,24}$/.test(topicKey) ? topicKey : undefined,
-        track,
-        count,
-        userId: me.id,
-      });
+  const subj = SUBJECT_KEYS.includes(subject as Subject) ? (subject as Subject) : undefined;
+  let ids: string[];
+  if (wrongMode) ids = (await wrongQuestionIds(me.id)).slice(0, count);
+  else {
+    // Gói Miễn phí (và môn chưa mở của Basic): 30 câu/ngày, chỉ câu Dễ và Trung bình (practice-limit.ts).
+    const access = await getAccess(me.id);
+    const unlimited = practiceUnlimited(access, subj);
+    const g = grantPractice({ unlimited, usedToday: unlimited ? 0 : await practiceUsedToday(me.id, access), count, difficulty: ["easy", "medium", "hard"].includes(difficulty) ? (difficulty as Difficulty) : null });
+    if (!g.ok) redirect(`/luyen-tap?error=${g.reason}${subj ? `&subject=${subj}` : ""}`);
+    ids = await pickQuestions({
+      subjects: subj ? [subj] : undefined,
+      difficulties: g.difficulties,
+      topic: topic || undefined,
+      module: /^[a-z_]{2,20}$/.test(mod) ? mod : undefined,
+      topicKey: /^[a-z_]{2,24}$/.test(topicKey) ? topicKey : undefined,
+      track,
+      count: g.count,
+      userId: me.id,
+    });
+  }
   if (!ids.length) redirect("/luyen-tap?error=empty");
-  const id = await createAttempt({ userId: me.id, kind: "practice", title: wrongMode ? "Luyện lại câu đã sai" : "Luyện tập", questionIds: ids, durationSec: ids.length * 90 });
+  const id = await createAttempt({ userId: me.id, kind: "practice", title: wrongMode ? WRONG_PRACTICE_TITLE : "Luyện tập", questionIds: ids, durationSec: ids.length * 90 });
   redirect(`/thi/${id}`);
 }
 

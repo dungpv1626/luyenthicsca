@@ -63,6 +63,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
     <div className="space-y-6">
       <PageHeader en="Study Plan" vi="Lộ trình học cá nhân">{plan.summary}</PageHeader>
       <JourneyPipeline journey={journey} />
+      {error === "done" && <p role="alert" className="rounded-xl bg-warning-bg p-3 text-sm text-warning">Nhiệm vụ này đã hoàn thành. Gói Miễn phí làm mỗi nhiệm vụ một lần; muốn luyện thêm, vào <Link href="/luyen-tap" className="font-semibold underline">Luyện tập</Link> hoặc <Link href="/bang-gia" className="font-semibold underline">nâng cấp gói</Link>.</p>}
+      {error === "noquestions" && <p role="alert" className="rounded-xl bg-warning-bg p-3 text-sm text-warning">Chưa có câu hỏi phù hợp cho nhiệm vụ này. Hãy thử nhiệm vụ khác.</p>}
       <div className="grid gap-4 md:grid-cols-4">
         <div className="card md:col-span-2"><p className="eyebrow">Tiến độ</p><p className="mt-1 text-3xl font-black">{pct}%<span className="ml-2 text-sm font-medium text-muted">{done}/{tasks.length} nhiệm vụ</span></p><div className="mt-3 h-2.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} /></div></div>
         <div className="card"><p className="eyebrow">Mục tiêu</p><p className="mt-1 text-3xl font-black">{plan.target_readiness}<span className="text-sm text-muted">/100</span></p><p className="text-xs text-muted">{plan.goal || "—"}</p></div>

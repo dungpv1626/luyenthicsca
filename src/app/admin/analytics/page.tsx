@@ -25,6 +25,21 @@ export default async function Page() {
   const tookSet = new Set((att ?? []).map((a) => a.user_id as string)), paidSet = new Set((ord ?? []).map((o) => o.user_id as string));
   const group = (key: (a: Attribution | null) => string) => { const m = new Map<string, { n: number; took: number; paid: number }>(); for (const p of prof ?? []) { const k = key((p.signup_source as Attribution | null) ?? null); const r = m.get(k) ?? { n: 0, took: 0, paid: 0 }; r.n++; if (tookSet.has(p.id as string)) r.took++; if (paidSet.has(p.id as string)) r.paid++; m.set(k, r); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 10); };
   const bySource = group(sourceLabel), byLanding = group((a) => (a?.lp ? a.lp.split("?")[0] : "Không rõ"));
+  // Gia sư AI: lượt hỏi theo ngày (tutor_usage) và chi phí ước tính (ai_spend, nhãn "Gia sư AI", ghi từ 01/12/2026)
+  const [{ data: tu }, { data: spend }] = await Promise.all([
+    db.from("tutor_usage").select("user_id, day, count").gte("day", since.slice(0, 10)).limit(20000),
+    db.from("ai_spend").select("usd").eq("label", "Gia sư AI").gte("created_at", since).limit(50000),
+  ]);
+  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  const tuRows = (tu ?? []) as { user_id: string; day: string; count: number }[];
+  const turns30 = tuRows.reduce((n, r) => n + r.count, 0), users30 = new Set(tuRows.map((r) => r.user_id)).size;
+  const today = tuRows.filter((r) => r.day === todayStr);
+  const turnsToday = today.reduce((n, r) => n + r.count, 0);
+  const usd30 = (spend ?? []).reduce((n, r) => n + Number(r.usd), 0), paidCalls = (spend ?? []).length;
+  const tutorDays = new Map<string, number>(); for (const r of tuRows) tutorDays.set(r.day, (tutorDays.get(r.day) ?? 0) + r.count);
+  const topToday = [...today].sort((a, b) => b.count - a.count).slice(0, 5);
+  const { data: topNames } = topToday.length ? await db.from("profiles").select("id, full_name").in("id", topToday.map((r) => r.user_id)) : { data: [] as { id: string; full_name: string }[] };
+  const nameOf = new Map((topNames ?? []).map((p) => [p.id as string, p.full_name as string]));
   const d = ((daily ?? []) as Daily[]).map((x) => ({ ...x, revenue: Number(x.revenue) }));
   const funnel = (f as { signups: number; took_test: number; paid: number; returned: number }[] | null)?.[0] ?? { signups: 0, took_test: 0, paid: 0, returned: 0 };
   const sum = (k: keyof Daily) => d.reduce((s, x) => s + Number(x[k]), 0);
@@ -41,6 +56,16 @@ export default async function Page() {
           <div key={l} className="card"><p className="text-sm text-muted">{l}</p><p className="text-2xl font-black">{v}</p><div className="mt-3"><Bars data={d} pick={p} color={c} /></div></div>
         ))}
       </div>
+      <section className="card"><h2 className="mb-1 font-bold">Gia sư AI <span className="text-sm font-normal text-muted">lượt hỏi của học viên, 30 ngày</span></h2>
+        <p className="mb-3 text-sm text-muted">Mỗi câu hỏi gửi đi là 1 lượt (lỗi hệ thống được trả lại lượt). Chi phí ước tính theo số token, ghi từ khi bật đo lường; tổng mọi khoản AI xem bằng <code>scripts/ai-ledger.mjs</code>.</p>
+        <div className="grid gap-4 sm:grid-cols-4">
+          {([["Lượt hỏi hôm nay", turnsToday, `${today.length} học viên`], ["Lượt hỏi 30 ngày", turns30, `${users30} học viên, TB ${users30 ? (turns30 / users30).toFixed(1) : 0} lượt/người`], ["Chi phí ước tính 30 ngày", `$${usd30.toFixed(2)}`, `${paidCalls} lượt đã ghi`], ["Chi phí TB mỗi lượt", paidCalls ? `$${(usd30 / paidCalls).toFixed(4)}` : "—", "theo token thực tế"]] as const).map(([l, v, sub]) => (
+            <div key={l} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-muted">{l}</p><p className="text-xl font-black">{v}</p><p className="text-xs text-muted">{sub}</p></div>
+          ))}
+        </div>
+        <div className="mt-3"><Bars data={d.map((x) => ({ ...x, attempts: tutorDays.get(x.day) ?? 0 }))} pick={(x) => x.attempts} color="bg-red-500" /></div>
+        {topToday.length > 0 && <p className="mt-2 text-xs text-muted">Hỏi nhiều nhất hôm nay: {topToday.map((r) => `${nameOf.get(r.user_id) ?? "Học viên"} (${r.count})`).join(" · ")}</p>}
+      </section>
       <section className="card"><h2 className="mb-1 font-bold">Nguồn đăng ký <span className="text-sm font-normal text-muted">30 ngày, nguồn truy cập đầu tiên của người đăng ký</span></h2>
         <p className="mb-3 text-sm text-muted">Ghi nhận từ khi bật theo dõi; tài khoản cũ hiện là “Không rõ”. Thêm <code>?utm_source=…&amp;utm_medium=…</code> vào liên kết quảng cáo hoặc bài đăng để phân biệt kênh.</p>
         <div className="grid gap-6 md:grid-cols-2">

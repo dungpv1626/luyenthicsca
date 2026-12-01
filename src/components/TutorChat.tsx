@@ -1,27 +1,48 @@
 "use client";
-import { useRef, useState, useTransition, useEffect } from "react";
-import { askTutor, type ChatMsg } from "@/app/tutor-actions";
+import Link from "next/link";
+import { useRef, useState, useTransition, useEffect, useSyncExternalStore } from "react";
+import { askTutor, tutorStatus, type ChatMsg } from "@/app/tutor-actions";
 import { Icon } from "./Icon";
+
+/**
+ * Số lượt hỏi hôm nay dùng chung cho mọi khung chat trên trang (thẻ nổi, trang kết quả có nhiều câu, /gia-su):
+ * hỏi ở khung này thì khung khác cũng thấy số mới. Lấy từ máy chủ một lần, cập nhật sau mỗi câu trả lời.
+ */
+type Quota = { left: number; limit: number };
+let quota: Quota | null = null, loading = false;
+const subs = new Set<() => void>();
+const setQuota = (q: Quota) => { quota = q; subs.forEach((f) => f()); };
+const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+function useQuota() {
+  const q = useSyncExternalStore(subscribe, () => quota, () => null);
+  useEffect(() => {
+    if (quota || loading) return;
+    loading = true;
+    tutorStatus().then((r) => { if (r) setQuota({ left: r.left, limit: r.limit }); }).finally(() => { loading = false; });
+  }, []);
+  return q;
+}
 
 export function TutorChat({ ctx, suggestions = [], compact = false, dock = false }: { ctx?: { attemptId: string; questionId: string }; suggestions?: string[]; compact?: boolean; dock?: boolean }) {
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
-  const [left, setLeft] = useState<number | null>(null);
+  const q = useQuota();
+  const out = q?.left === 0;
   const [pending, start] = useTransition();
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs, pending]);
 
   function send(q: string) {
     const content = q.trim();
-    if (!content || pending) return;
+    if (!content || pending || out) return;
     const next = [...msgs, { role: "user" as const, content }];
     setMsgs(next); setText(""); setError("");
     start(async () => {
       const r = await askTutor(next, ctx);
       if (r.reply) setMsgs([...next, { role: "assistant", content: r.reply }]);
       if (r.error) setError(r.error);
-      if (typeof r.left === "number") setLeft(r.left);
+      if (typeof r.left === "number") setQuota({ left: r.left, limit: r.limit ?? quota?.limit ?? r.left });
     });
   }
 
@@ -43,12 +64,17 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
         {pending && <div className="flex"><div className="rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3"><span className="inline-flex gap-1">{[0, 1, 2].map((i) => <i key={i} className="h-2 w-2 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}</span></div></div>}
         <div ref={end} />
       </div>
-      {error && <p className="mx-4 mb-2 rounded-lg bg-warning-bg p-2 text-xs text-warning">{error}</p>}
+      {error && <p className="mx-4 mb-2 rounded-lg bg-warning-bg p-2 text-xs text-warning">{error}{out && q.limit < 100 && <> <Link href="/bang-gia" className="font-semibold underline">Xem các gói</Link></>}</p>}
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex items-center gap-2 border-t border-slate-200 p-3">
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Nhập câu hỏi…" className="input !rounded-full" />
-        <button disabled={pending || !text.trim()} className="btn !px-4" aria-label="Gửi"><Icon name="send" className="h-4 w-4" /></button>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} disabled={out} placeholder={out ? "Đã hết lượt hỏi hôm nay" : "Nhập câu hỏi…"} aria-label="Câu hỏi cho Gia sư AI" className="input !rounded-full" />
+        <button disabled={pending || out || !text.trim()} className="btn !px-4" aria-label="Gửi"><Icon name="send" className="h-4 w-4" /></button>
       </form>
-      {left !== null && <p className="px-4 pb-2 text-right text-xs text-muted">Còn {left} lượt hỏi hôm nay</p>}
+      {q && (
+        <p className={`flex items-center justify-between gap-2 px-4 pb-2 text-xs ${out ? "text-danger" : "text-muted"}`} aria-live="polite">
+          <span>Còn <b>{q.left}/{q.limit}</b> lượt hỏi hôm nay · mỗi câu hỏi tính 1 lượt</span>
+          {q.limit < 100 && <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">{out ? "Nâng cấp" : "Thêm lượt"}</Link>}
+        </p>
+      )}
     </div>
   );
 }

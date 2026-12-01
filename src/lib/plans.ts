@@ -30,6 +30,7 @@ const basic = (n: 1 | 2 | 3, price: number, sale: number): PlanDef => ({
   tagline: n === 1 ? "Học sâu một môn đến đề thi thật" : `Tự chọn ${n} môn cần ôn`, tutorPerDay: 10, tier: "subject", forSale: true,
   features: [
     { text: `Đề luyện cấp 1–4 và đề mô phỏng của ${n} môn tự chọn`, on: true },
+    { text: `Luyện tập không giới hạn, mọi độ khó ở ${n} môn đã chọn`, on: true },
     { text: "Gia sư AI: 10 lượt mỗi ngày", on: true },
     { text: "Hiệu lực 90 ngày", on: true },
     { text: n === 3 ? "Môn còn lại và đề tổng hợp nhiều môn" : "Các môn khác và đề tổng hợp nhiều môn", on: false },
@@ -39,7 +40,7 @@ const basic = (n: 1 | 2 | 3, price: number, sale: number): PlanDef => ({
 export const PLANS: PlanDef[] = [
   { key: "free", code: "FREE", rank: 0, name: "Miễn phí", group: "FREE", priceVnd: 0, days: 0, durationLabel: "Không giới hạn", tagline: "Làm quen và thử sức", tutorPerDay: 3, tier: "none", forSale: false,
     features: [
-      { text: "Quick Test, luyện tập theo chuyên đề", on: true },
+      { text: "Quick Test; luyện tập 30 câu mỗi ngày (câu Dễ và Trung bình)", on: true },
       { text: "Đề miễn phí (cấp 1 Nền tảng, một số đề mô phỏng)", on: true },
       { text: "Gia sư AI: 3 lượt mỗi ngày", on: true },
       { text: "Đề trả phí theo môn và đề mô phỏng thi thật", on: false },
@@ -51,6 +52,7 @@ export const PLANS: PlanDef[] = [
     features: [
       { text: "Toàn bộ đề luyện cấp 1–4 của cả 4 môn và đề tổng hợp", on: true },
       { text: "Toàn bộ đề mô phỏng thi thật", on: true },
+      { text: "Luyện tập không giới hạn, mọi độ khó, cả 4 môn", on: true },
       { text: "Gia sư AI: 30 lượt mỗi ngày", on: true },
       { text: "Hiệu lực 90 ngày", on: true },
       { text: "Hỗ trợ học tập và tư vấn du học trực tiếp", on: false },

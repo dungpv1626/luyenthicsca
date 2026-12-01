@@ -7,6 +7,8 @@ import { createAttempt, pickQuestions, wrongQuestionIds } from "@/lib/exam";
 import { getSkillProfile } from "@/lib/skills";
 import { availableTopics, expandTasks, generatePlan, todayVN } from "@/lib/plan";
 import { QUICK_TEST, SUBJECT_KEYS, type Subject } from "@/lib/constants";
+import { getAccess } from "@/lib/entitlement";
+import { FREE_DIFFICULTIES, practiceUnlimited } from "@/lib/practice-limit";
 
 const clamp = (v: unknown, min: number, max: number, d: number) => Math.min(max, Math.max(min, Math.round(Number(v)) || d));
 
@@ -61,20 +63,25 @@ export async function startTaskAction(taskId: string) {
   if (open?.[0] && Date.now() < new Date(open[0].started_at).getTime() + open[0].duration_sec * 1000) redirect(`/thi/${open[0].id}`);
 
   const subject = SUBJECT_KEYS.includes(t.subject as Subject) ? (t.subject as Subject) : undefined;
+  // Môn chưa mở (gói Miễn phí / môn ngoài gói Basic): chỉ câu Dễ, Trung bình và mỗi nhiệm vụ làm một lần,
+  // để lộ trình không thành đường vòng qua hạn mức luyện tập (practice-limit.ts).
+  const limited = t.kind !== "mock" && !practiceUnlimited(await getAccess(me.id), subject);
+  if (limited && t.done_at) redirect("/lo-trinh?error=done");
+  const difficulties = limited ? [...FREE_DIFFICULTIES] : undefined;
   let ids: string[] = [];
   let kind: "practice" | "quick" = "practice";
   let minutes = Math.max(5, Math.round(t.question_count * 1.5));
   if (t.kind === "review") {
     ids = (await wrongQuestionIds(me.id)).slice(0, t.question_count);
-    if (!ids.length) ids = await pickQuestions({ count: t.question_count });
+    if (!ids.length) ids = await pickQuestions({ count: t.question_count, difficulties });
   } else if (t.kind === "mock") {
     kind = "quick"; minutes = QUICK_TEST.minutes;
     ids = await pickQuestions({ count: QUICK_TEST.questions });
   } else if (t.kind === "mini_test") {
-    ids = await pickQuestions({ count: t.question_count });
+    ids = await pickQuestions({ count: t.question_count, difficulties });
   } else {
-    ids = await pickQuestions({ subjects: subject ? [subject] : undefined, topic: t.topic ?? undefined, count: t.question_count, userId: me.id });
-    if (!ids.length && t.topic) ids = await pickQuestions({ subjects: subject ? [subject] : undefined, count: t.question_count, userId: me.id });
+    ids = await pickQuestions({ subjects: subject ? [subject] : undefined, topic: t.topic ?? undefined, count: t.question_count, difficulties, userId: me.id });
+    if (!ids.length && t.topic) ids = await pickQuestions({ subjects: subject ? [subject] : undefined, count: t.question_count, difficulties, userId: me.id });
   }
   if (!ids.length) redirect("/lo-trinh?error=noquestions");
   const id = await createAttempt({ userId: me.id, kind, title: t.title, questionIds: ids, durationSec: minutes * 60, planTaskId: taskId });

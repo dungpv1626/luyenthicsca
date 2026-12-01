@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { requireMe } from "@/lib/auth";
 import { SubmitButton } from "@/components/SubmitButton";
-import { wrongQuestionIds } from "@/lib/exam";
+import { practiceUsedToday, wrongQuestionIds } from "@/lib/exam";
+import { getAccess } from "@/lib/entitlement";
+import { FREE_PRACTICE_PER_DAY } from "@/lib/practice-limit";
+import { PLAN_SUBJECTS, planDef } from "@/lib/plans";
 import { getSkillProfile } from "@/lib/skills";
 import { PracticeFilters } from "@/components/PracticeFilters";
 import { MODULES } from "@/lib/syllabus";
@@ -18,19 +21,37 @@ export const metadata = { title: "Luyện tập theo chủ đề" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; subject?: string; module?: string; track?: string }> }) {
   const me = await requireMe("/luyen-tap");
   const { error, subject: qSubject = "", module: qModule = "", track: qTrack = "" } = await searchParams;
-  const [wrong, sk, stats] = await Promise.all([wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats()]);
+  const [wrong, sk, stats, access] = await Promise.all([wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats(), getAccess(me.id)]);
+  // môn luyện không giới hạn: Premium/VIP mọi môn, Basic các môn đã chọn; còn lại 30 câu/ngày, chỉ Dễ + Trung bình
+  const unlocked: string[] = access.fullUntil ? [...PLAN_SUBJECTS] : PLAN_SUBJECTS.filter((s) => access.subjects[s]);
+  const limited = unlocked.length < PLAN_SUBJECTS.length;
+  const left = limited ? Math.max(0, FREE_PRACTICE_PER_DAY - (await practiceUsedToday(me.id, access))) : null;
   const tsub = (["math", "physics", "chemistry", "chinese"].includes(qSubject) ? qSubject : "math") as SylSubject;
   const bySubject = stats.rawTopics;
   return (
     <div>
       <PageHeader en="Practice" vi="Ngân hàng câu hỏi">Học theo chuyên đề của đề cương CSCA, hoặc tự chọn môn, độ khó và số câu. Mỗi câu có giải thích; câu sai được lưu để luyện lại.</PageHeader>
-      <p className="rounded-2xl bg-brand-soft p-4 text-sm text-slate-700"><b>Luyện tập theo chuyên đề miễn phí cho mọi gói.</b> Các gói trả phí khác nhau ở phần <Link href="/thi-thu" className="font-semibold text-brand-text hover:underline">Thi thử</Link>: đề cấp 2–4, đề mô phỏng thi thật và số lượt Gia sư AI. <Link href="/bang-gia" className="font-semibold text-brand-text hover:underline">So sánh các gói</Link>.</p>
-      {error && <p className="mb-4 rounded-xl bg-warning-bg p-3 text-sm text-warning">Chưa có câu hỏi phù hợp với lựa chọn này. Hãy thử bộ lọc khác.</p>}
+      {limited ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-soft p-4 text-sm text-slate-700">
+          <p>
+            <b>{unlocked.length ? `Môn ngoài gói ${planDef(access.plan).name}` : `Gói ${planDef(access.plan).name}`}: {FREE_PRACTICE_PER_DAY} câu luyện tập mỗi ngày, câu Dễ và Trung bình.</b>{" "}
+            Hôm nay còn <b className={left ? "text-brand-text" : "text-danger"}>{left}/{FREE_PRACTICE_PER_DAY} câu</b>. Luyện lại câu đã sai không tính vào hạn mức.
+            {unlocked.length > 0 && <> Các môn trong gói luyện không giới hạn.</>}
+          </p>
+          <Link href="/bang-gia" className="btn !py-2 text-sm">Nâng cấp để luyện không giới hạn</Link>
+        </div>
+      ) : (
+        <p className="rounded-2xl bg-brand-soft p-4 text-sm text-slate-700"><b>Gói {planDef(access.plan).name}: luyện tập không giới hạn</b>, mọi độ khó, cả 4 môn.</p>
+      )}
+      {error && <p role="alert" className="my-4 rounded-xl bg-warning-bg p-3 text-sm text-warning">{
+        error === "quota" ? <>Bạn đã dùng hết {FREE_PRACTICE_PER_DAY} câu luyện tập hôm nay. Quay lại vào ngày mai, luyện lại câu đã sai, hoặc <Link href="/bang-gia" className="font-semibold underline">nâng cấp gói</Link> để luyện không giới hạn.</>
+        : error === "hard" ? <>Câu Khó dành cho gói trả phí của môn này. Hãy chọn Dễ hoặc Trung bình, hoặc <Link href="/bang-gia" className="font-semibold underline">xem các gói</Link>.</>
+        : "Chưa có câu hỏi phù hợp với lựa chọn này. Hãy thử bộ lọc khác."}</p>}
       <section aria-labelledby="loc-tu-do" className="my-6">
       <h2 id="loc-tu-do" className="mb-3 text-lg font-extrabold text-navy">Chọn bộ lọc tự do</h2>
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <form action={startPracticeAction} className="card space-y-4">
-          <PracticeFilters bySubject={bySubject} subjects={SUBJECTS} difficulties={DIFFICULTY} modules={Object.fromEntries(Object.entries(MODULES).map(([k, v]) => [k, v.map((m) => ({ key: m.key, name: m.name }))]))} defaultSubject={qSubject} defaultModule={qModule} />
+          <PracticeFilters bySubject={bySubject} subjects={SUBJECTS} difficulties={DIFFICULTY} modules={Object.fromEntries(Object.entries(MODULES).map(([k, v]) => [k, v.map((m) => ({ key: m.key, name: m.name }))]))} defaultSubject={qSubject} defaultModule={qModule} unlocked={unlocked} />
           <SubmitButton className="btn w-full" pendingText="Đang chọn câu hỏi…">Bắt đầu luyện tập</SubmitButton>
         </form>
         <form action={startPracticeAction} className="card flex flex-col justify-between gap-4 bg-gradient-to-br from-brand-soft to-surface">
