@@ -32,7 +32,8 @@ export function AccountMenu({ name, roleLabel, plan = null, children }: { name: 
             <Link href="/admin" className={item}>Trang quản trị</Link>
           ) : (
             <>
-              <Link href="/dashboard" className={item}>Dashboard</Link>
+              <Link href="/dashboard" className={item}>Tổng quan</Link>
+              <Link href="/ai" className={item}>Hồ sơ năng lực</Link>
               <Link href="/lo-trinh" className={item}>Lộ trình của tôi</Link>
               <Link href="/khoa-hoc-cua-toi" className={item}>Khóa học của tôi</Link>
               <Link href="/don-hang" className={item}>Đơn hàng</Link>

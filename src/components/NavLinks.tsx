@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 
 /**
  * Học viên đã đăng nhập: "Tổng quan" đứng đầu làm điểm xuất phát (cho biết hôm nay làm gì), tiếp theo là vòng học
- * Thi thử → Luyện tập → Lộ trình → Hồ sơ năng lực; nội dung đọc thêm gom vào "Khám phá".
+ * Thi thử → Luyện tập → Lộ trình; Hồ sơ năng lực nằm trong menu tài khoản; nội dung đọc thêm gom vào "Khám phá".
  * Gia sư AI không nằm trên menu mà là thẻ nổi ở mép phải (TutorDock), mở được ở mọi trang.
  */
 const STUDENT_NAV = [
@@ -14,7 +14,6 @@ const STUDENT_NAV = [
   ["/thi-thu", "Thi thử"],
   ["/luyen-tap", "Luyện tập"],
   ["/lo-trinh", "Lộ trình"],
-  ["/ai", "Hồ sơ năng lực"],
 ] as const;
 const GUEST_NAV = [
   ["/thi-thu", "Thi thử"],
@@ -73,7 +72,7 @@ export function DesktopNav({ student = false }: { student?: boolean }) {
         // Thi thử là sản phẩm chính: viền sáng + biểu tượng + chấm đỏ để nổi hơn các mục khác.
         <Link key={href} href={href} title={DESC[href]} aria-current={active(path, href) ? "page" : undefined}
           className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-extrabold text-white ring-1 transition xl:text-sm ${active(path, href) ? "bg-white/25 ring-white/70" : "bg-white/10 ring-white/40 hover:bg-white/20 hover:ring-white/70"}`}>
-          <Icon name="test" className="h-4 w-4" />{label}
+          <Icon name="test" className="h-4 w-4 shrink-0" />{label}
           <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-navy-deep" aria-hidden="true" />
         </Link>
       ) : (
@@ -81,7 +80,7 @@ export function DesktopNav({ student = false }: { student?: boolean }) {
       ))}
       <div ref={box} className="relative">
         <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)} className={`${pill(exploreActive || open)} inline-flex items-center gap-1`}>
-          Khám phá<svg viewBox="0 0 24 24" className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          Khám phá<svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 transition ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
         {open && (
           <div className="absolute left-1/2 top-full z-40 mt-2 w-48 -translate-x-1/2 rounded-2xl border border-slate-200 bg-surface p-1.5 text-ink shadow-xl">
