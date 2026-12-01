@@ -1,33 +1,37 @@
+"use client";
 import Link from "next/link";
+import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import type { Stage } from "@/lib/journey";
 
 type J = { stages: Stage[]; currentIndex: number; doneCount: number; allDone: boolean; examDays: number | null };
-const STATUS = { done: "Đã xong", current: "Đang ở đây", todo: "Chưa tới" } as const;
+const STATUS = { done: "Đã đi", current: "Đang đi", todo: "Sắp đi" } as const;
 
-function Node({ s, size = "h-11 w-11" }: { s: Stage; size?: string }) {
-  const base = `grid ${size} shrink-0 place-items-center rounded-full border-2 text-sm font-extrabold`;
-  return (
-    <span className={s.status === "done" ? `${base} border-success bg-success text-white` : s.status === "current" ? `${base} border-brand bg-brand text-white shadow-[0_0_0_6px_rgb(37_99_235/0.18)]` : `${base} border-border-strong bg-surface text-muted`}>
-      {s.status === "done" ? <Icon name="check" className="h-5 w-5" /> : String(s.no).padStart(2, "0")}
-      <span className="sr-only">{STATUS[s.status]}</span>
-    </span>
-  );
-}
+/** Mỗi chặng một màu ghim (như bản đồ chỉ đường); chặng sắp đi được làm nhạt. */
+const COLORS = ["#14b8a6", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
+const colorOf = (i: number) => COLORS[i % COLORS.length];
 
-function Card({ s }: { s: Stage }) {
+// ---- hình học bản đồ (đơn vị viewBox 1200 × 490, chừa chỗ trên cho ghim và dưới cho nhãn): đường uốn lượn đi lên dần, ghim xen kẽ thấp/cao ----
+const W = 1200, H = 490;
+const START = { x: 0, y: 420 }, END = { x: W, y: 130 };
+const pointOf = (i: number) => ({ x: 110 + i * 190, y: [370, 225, 350, 200, 320, 170][i % 6] });
+type P = { x: number; y: number };
+/** Nối các điểm bằng đường cong ngang (tiếp tuyến nằm ngang tại mỗi ghim) để chữ dưới ghim không đè lên đường. */
+const roadPath = (pts: P[]) => pts.slice(1).reduce((d, b, k) => { const a = pts[k], dx = (b.x - a.x) / 2; return `${d} C ${a.x + dx} ${a.y} ${b.x - dx} ${b.y} ${b.x} ${b.y}`; }, `M ${pts[0].x} ${pts[0].y}`);
+
+function Card({ s, i }: { s: Stage; i: number }) {
   const pct = s.progress.total ? Math.round((s.progress.done / s.progress.total) * 100) : 0;
-  const tone = s.status === "done" ? "border-success/40 bg-success-bg" : s.status === "current" ? "border-brand bg-surface ring-2 ring-brand/20" : "border-slate-200 bg-surface";
+  const c = colorOf(i);
   return (
-    <article className={`w-full rounded-2xl border p-4 text-left shadow-sm ${tone}`}>
+    <article className="w-full rounded-2xl border border-slate-200 bg-surface p-4 text-left shadow-sm" style={{ borderTop: `4px solid ${c}` }}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-muted">Chặng {s.no}</span>
+        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: c }}>Chặng {s.no}</span>
         <span className={`chip ${s.status === "done" ? "!bg-success-bg !text-success" : s.status === "current" ? "" : "!bg-slate-100 !text-muted"}`}>{STATUS[s.status]}</span>
       </div>
       <h3 className="mt-1 font-extrabold leading-snug text-navy">{s.title}</h3>
       <p className="mt-1 text-sm text-slate-600">{s.desc}</p>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Tiến độ chặng ${s.no}`}>
-        <span className={`block h-full rounded-full ${s.status === "done" ? "bg-success" : "bg-brand"}`} style={{ width: `${pct}%` }} />
+        <span className="block h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: c }} />
       </div>
       <p className="mt-1 text-xs font-semibold text-muted">{s.progress.label}</p>
       {s.status !== "done" && (
@@ -47,77 +51,157 @@ function Card({ s }: { s: Stage }) {
   );
 }
 
-/** Lộ trình dạng đường ống: máy tính nằm ngang (thẻ xen kẽ trên/dưới), điện thoại xếp dọc. Máy bay chỉ chặng đang ở. */
+/** Ghim bản đồ: đã đi = có dấu ✓, đang đi = số chặng + vòng sáng, sắp đi = nhạt màu. */
+function Pin({ s, i, size = 44 }: { s: Stage; i: number; size?: number }) {
+  const c = colorOf(i), todo = s.status === "todo";
+  return (
+    <svg viewBox="-22 -58 44 60" width={size} height={size * 60 / 44} aria-hidden="true" className={`drop-shadow-md ${todo ? "opacity-60 saturate-50" : ""}`}>
+      <path d="M0 0 C -5 -12 -20 -22 -20 -37 A 20 20 0 1 1 20 -37 C 20 -22 5 -12 0 0 Z" fill={c} stroke="#fff" strokeWidth="2" />
+      <circle cx="0" cy="-37" r="13" fill="#fff" />
+      {s.status === "done"
+        ? <path d="M-6 -37 l4 4 l8 -9" fill="none" stroke={c} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+        : <text x="0" y="-32.5" textAnchor="middle" fontSize="13" fontWeight="800" fill={todo ? "#64748b" : c}>{s.no}</text>}
+    </svg>
+  );
+}
+
+/**
+ * Hành trình ôn thi dạng bản đồ chỉ đường: con đường uốn lượn qua 6 chặng, đoạn đã đi được tô màu và có vạch chạy,
+ * chặng đang đi có vòng sáng và nhãn "Bạn ở đây". Rê chuột / chạm / Tab tới ghim nào thì ghim đó nhảy lên,
+ * vầng sáng trên bản đồ trượt tới và thẻ chi tiết bên dưới đổi theo chặng đó. Điện thoại: con đường dọc.
+ */
 export function JourneyPipeline({ journey }: { journey: J }) {
   const { stages, currentIndex, doneCount, allDone, examDays } = journey;
   const n = stages.length, cur = stages[currentIndex];
-  const plane = <span aria-hidden="true" className="float text-brand"><Icon name="send" className="h-6 w-6" /></span>;
+  const [sel, setSel] = useState(currentIndex);
+  const pts = stages.map((_, i) => pointOf(i));
+  const full = roadPath([START, ...pts, END]);
+  const walked = roadPath(allDone ? [START, ...pts, END] : [START, ...pts.slice(0, currentIndex + 1)]);
+  const sp = pts[sel] ?? pts[0];
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
   return (
     <section aria-labelledby="journey-title" className="card !p-4 sm:!p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Hành trình ôn thi</p>
-          <h2 id="journey-title" className="text-xl font-extrabold text-navy">{allDone ? "Bạn đã đi hết mọi chặng" : `Bạn đang ở chặng ${cur.no}: ${cur.title}`}</h2>
-          <p className="mt-1 text-sm text-slate-600">Đã qua <b>{doneCount}/{n}</b> chặng{!allDone && <>. Còn <b>{n - doneCount}</b> chặng nữa, bắt đầu từ chặng {cur.no}</>}.</p>
+          <h2 id="journey-title" className="text-xl font-extrabold text-navy">{allDone ? "Bạn đã về đích mọi chặng" : `Bạn đang ở chặng ${cur.no}: ${cur.title}`}</h2>
+          <p className="mt-1 text-sm text-slate-600">Đã đi <b>{doneCount}/{n}</b> chặng{!allDone && <>. Còn <b>{n - doneCount}</b> chặng nữa tới đích</>}.</p>
         </div>
-        {examDays != null && examDays >= 0 && <span className="chip !px-3 !py-1.5 text-sm"><Icon name="clock" className="mr-1 h-4 w-4" />Còn {examDays} ngày đến kỳ thi</span>}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-gradient-to-r from-emerald-400 to-blue-500" />Đã đi</span>
+          <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-2.5 rounded-full bg-brand ring-4 ring-brand/25" />Đang đi</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-slate-700" />Sắp đi</span>
+          {examDays != null && examDays >= 0 && <span className="chip !px-3 !py-1.5 text-sm"><Icon name="clock" className="mr-1 h-4 w-4" />Còn {examDays} ngày đến kỳ thi</span>}
+        </div>
       </div>
 
-      {/* Máy tính: đường ống nằm ngang */}
-      <div className="mt-6 hidden lg:block">
-        <div className="relative grid items-center gap-x-3" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gridTemplateRows: "auto 2.75rem auto" }}>
-          <span aria-hidden="true" className="h-1.5 self-center rounded-full bg-slate-200" style={{ gridColumn: "1 / -1", gridRow: 2, marginInline: `${50 / n}%` }} />
-          <span aria-hidden="true" className="h-1.5 self-center justify-self-start rounded-full bg-success" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${50 / n}%`, width: `${(currentIndex / n) * 100}%` }} />
+      {/* Máy tính bảng / máy tính: bản đồ ngang */}
+      <div className="mt-5 hidden md:block">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-soft via-surface to-success-bg" style={{ aspectRatio: `${W} / ${H}` }} onMouseLeave={() => setSel(currentIndex)}>
+          <div aria-hidden="true" className="dots absolute inset-0 opacity-60" />
+          {/* vầng sáng trượt theo ghim đang xem (hiệu ứng "bản đồ nhảy tới") */}
+          <div aria-hidden="true" className="pointer-events-none absolute h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl transition-all duration-500 ease-out"
+            style={{ left: pct(sp.x, W), top: pct(sp.y - 30, H), background: `radial-gradient(circle, ${colorOf(sel)}55, transparent 70%)` }} />
+          <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
+            <defs>
+              <linearGradient id="jr-walked" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#34d399" /><stop offset="1" stopColor="#3b82f6" /></linearGradient>
+            </defs>
+            <path d={full} fill="none" stroke="#0f172a" strokeOpacity=".12" strokeWidth="48" strokeLinecap="round" transform="translate(0 8)" />
+            <path d={full} fill="none" stroke="#fff" strokeOpacity=".85" strokeWidth="44" strokeLinecap="round" />
+            <path d={full} fill="none" stroke="#334155" strokeWidth="36" strokeLinecap="round" />
+            <path d={full} fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="3" strokeDasharray="16 14" />
+            <path d={walked} fill="none" stroke="url(#jr-walked)" strokeWidth="36" strokeLinecap="round" />
+            <path d={walked} fill="none" stroke="#fff" strokeWidth="3.5" strokeDasharray="18 12" className="road-run" />
+            {/* cờ đích */}
+            <g transform={`translate(${END.x - 40} ${END.y - 26})`}>
+              <path d="M0 0 V-46" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
+              <path d="M0 -46 H26 L20 -38 L26 -30 H0 Z" fill={allDone ? "#10b981" : "#ef4444"} />
+            </g>
+          </svg>
+
           {stages.map((s, i) => {
-            const top = i % 2 === 0, isCur = i === currentIndex;
-            return [
-              // thẻ rộng 2 cột; thẻ trên neo từ cột của nút, thẻ dưới neo kết thúc ở cột của nút → các thẻ cùng hàng không chồng nhau
-              <div key={`c${s.key}`} className={`relative flex ${top ? "items-end pb-6" : "items-start pt-6"}`} style={{ gridColumn: `${top ? i + 1 : i} / span 2`, gridRow: top ? 1 : 3 }}>
-                <Card s={s} />
-                <span aria-hidden="true" className={`absolute h-6 w-px bg-slate-300 ${top ? "bottom-0 left-1/4" : "left-3/4 top-0"}`} />
-              </div>,
-              <div key={`n${s.key}`} className="relative z-10 flex justify-center" style={{ gridColumn: i + 1, gridRow: 2 }} aria-current={isCur ? "step" : undefined}>
-                <Node s={s} />
-                {isCur && !allDone && <span className={`absolute top-1/2 -translate-y-1/2 ${i === n - 1 ? "right-[calc(50%+2rem)]" : "left-[calc(50%+2rem)]"}`}>{plane}</span>}
-              </div>,
-            ];
+            const p = pts[i], on = sel === i, isCur = i === currentIndex && !allDone;
+            return (
+              <div key={s.key} className="absolute" style={{ left: pct(p.x, W), top: pct(p.y, H) }}>
+                {isCur && <span aria-hidden="true" className="pin-pulse absolute left-0 top-0 h-10 w-10 rounded-full" style={{ background: colorOf(i) }} />}
+                <button type="button" onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)}
+                  aria-pressed={on} aria-current={isCur ? "step" : undefined}
+                  aria-label={`Chặng ${s.no}: ${s.title}, ${STATUS[s.status]}`}
+                  className={`absolute bottom-0 left-0 -translate-x-1/2 origin-bottom rounded-full transition-transform duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 ${on ? "scale-125" : "hover:scale-110"}`}>
+                  <span key={on ? "on" : "off"} className={`block ${on ? "hop" : ""}`}><Pin s={s} i={i} /></span>
+                </button>
+                {isCur && (
+                  <span aria-hidden="true" className="float pointer-events-none absolute bottom-[5.3rem] left-0 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-navy-deep px-2.5 py-1 text-[11px] font-bold text-white shadow-lg">
+                    <Icon name="send" className="h-3.5 w-3.5" />Bạn ở đây
+                  </span>
+                )}
+                <span aria-hidden="true" className={`pointer-events-none absolute left-0 top-5 w-28 -translate-x-1/2 rounded-xl px-2 py-1 text-center leading-tight shadow-sm transition lg:w-36 ${on ? "bg-surface ring-2" : "bg-surface/85"}`} style={on ? { ["--tw-ring-color" as string]: colorOf(i) } : undefined}>
+                  <span className="block text-[10px] font-extrabold uppercase tracking-wider" style={{ color: colorOf(i) }}>Chặng {s.no} · {STATUS[s.status]}</span>
+                  <span className={`block text-[11px] font-bold lg:text-xs ${s.status === "todo" ? "text-muted" : "text-navy"}`}>{s.title}</span>
+                </span>
+              </div>
+            );
           })}
         </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_16rem]">
+          <div key={sel} className="page-in"><Card s={stages[sel]} i={sel} /></div>
+          <ol className="hidden space-y-1.5 lg:block" aria-label="Các chặng">
+            {stages.map((s, i) => (
+              <li key={s.key}>
+                <button type="button" onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)}
+                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition ${sel === i ? "bg-surface shadow ring-1 ring-slate-200" : "hover:bg-surface/70"}`}>
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-extrabold text-white" style={{ background: colorOf(i), opacity: s.status === "todo" ? 0.5 : 1 }}>{s.status === "done" ? "✓" : s.no}</span>
+                  <span className={`min-w-0 flex-1 truncate font-semibold ${s.status === "todo" ? "text-muted" : "text-ink"}`}>{s.title}</span>
+                  <span className={`text-[11px] font-bold ${s.status === "done" ? "text-success" : s.status === "current" ? "text-brand-text" : "text-muted"}`}>{STATUS[s.status]}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
 
-      {/* Điện thoại: xếp dọc */}
-      <ol className="mt-5 space-y-3 lg:hidden">
-        {stages.map((s, i) => (
-          <li key={s.key} className="relative flex gap-3" aria-current={i === currentIndex ? "step" : undefined}>
-            <div className="relative flex flex-col items-center">
-              <Node s={s} />
-              {i < n - 1 && <span aria-hidden="true" className={`mt-1 w-1 flex-1 rounded-full ${s.status === "done" ? "bg-success" : "bg-slate-200"}`} />}
-            </div>
-            <div className="min-w-0 flex-1 pb-1">
-              {i === currentIndex && !allDone && <p className="mb-1 flex items-center gap-1 text-xs font-bold text-brand-text">{plane}Bạn đang ở đây</p>}
-              <Card s={s} />
-            </div>
-          </li>
-        ))}
+      {/* Điện thoại: con đường dọc */}
+      <ol className="mt-5 md:hidden">
+        {stages.map((s, i) => {
+          const walkedSeg = allDone || i < currentIndex;
+          return (
+            <li key={s.key} className="relative flex gap-3" aria-current={i === currentIndex ? "step" : undefined}>
+              <div className="relative flex w-11 shrink-0 flex-col items-center">
+                <Pin s={s} i={i} size={34} />
+                {i < n - 1 && (
+                  <span aria-hidden="true" className={`relative -mt-1 w-3 flex-1 rounded-full ${walkedSeg ? "bg-gradient-to-b from-emerald-400 to-blue-500" : "bg-slate-700"}`}>
+                    <span className="absolute inset-y-1 left-1/2 w-0.5 -translate-x-1/2 bg-[repeating-linear-gradient(to_bottom,#fff_0_6px,transparent_6px_12px)] opacity-70" />
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 pb-4">
+                {i === currentIndex && !allDone && <p className="mb-1 flex items-center gap-1 text-xs font-bold text-brand-text"><span className="float"><Icon name="send" className="h-4 w-4" /></span>Bạn ở đây</p>}
+                <Card s={s} i={i} />
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
 }
 
-/** Bản thu nhỏ cho dashboard: dãy chấm các chặng + chặng đang ở, bấm để xem lộ trình. */
+/** Bản thu nhỏ cho dashboard: dãy ghim các chặng + chặng đang đi, bấm để xem lộ trình. */
 export function JourneyMini({ journey }: { journey: J }) {
   const { stages, currentIndex, doneCount, allDone } = journey;
   return (
-    <Link href="/lo-trinh" className="card card-hover flex flex-wrap items-center gap-x-4 gap-y-2" aria-label={`Hành trình ôn thi: đã qua ${doneCount}/${stages.length} chặng, xem chi tiết`}>
+    <Link href="/lo-trinh" className="card card-hover flex flex-wrap items-center gap-x-4 gap-y-2" aria-label={`Hành trình ôn thi: đã đi ${doneCount}/${stages.length} chặng, xem chi tiết`}>
       <ol className="flex items-center" aria-hidden="true">
         {stages.map((s, i) => (
           <li key={s.key} className="flex items-center">
-            <span className={`grid h-7 w-7 place-items-center rounded-full border-2 text-[11px] font-extrabold ${s.status === "done" ? "border-success bg-success text-white" : s.status === "current" ? "border-brand bg-brand text-white" : "border-border-strong text-muted"}`}>{s.status === "done" ? "✓" : s.no}</span>
-            {i < stages.length - 1 && <span className={`h-1 w-3 sm:w-5 ${s.status === "done" ? "bg-success" : "bg-slate-200"}`} />}
+            <span className={`grid h-7 w-7 place-items-center rounded-full text-[11px] font-extrabold text-white ${s.status === "current" ? "ring-4 ring-brand/25" : ""}`} style={{ background: colorOf(i), opacity: s.status === "todo" ? 0.45 : 1 }}>{s.status === "done" ? "✓" : s.no}</span>
+            {i < stages.length - 1 && <span className={`h-1 w-3 sm:w-5 ${s.status === "done" ? "bg-gradient-to-r from-emerald-400 to-blue-500" : "bg-slate-200"}`} />}
           </li>
         ))}
       </ol>
-      <div className="min-w-0 flex-1 basis-48"><p className="text-sm font-extrabold text-navy">{allDone ? "Bạn đã đi hết mọi chặng" : `Chặng ${stages[currentIndex].no}: ${stages[currentIndex].title}`}</p><p className="text-xs text-muted">Đã qua {doneCount}/{stages.length} chặng · bấm để xem lộ trình</p></div>
+      <div className="min-w-0 flex-1 basis-48"><p className="text-sm font-extrabold text-navy">{allDone ? "Bạn đã về đích mọi chặng" : `Chặng ${stages[currentIndex].no}: ${stages[currentIndex].title}`}</p><p className="text-xs text-muted">Đã đi {doneCount}/{stages.length} chặng · bấm để xem lộ trình</p></div>
       <Icon name="arrow" className="h-5 w-5 text-brand" />
     </Link>
   );
