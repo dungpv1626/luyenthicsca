@@ -103,7 +103,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     });
   }
 
-  const avatarState = pending ? "thinking" : talking || tts.speakingId !== null ? "talking" : "idle";
+  const avatarState = pending || tts.loadingId !== null ? "thinking" : talking || tts.speakingId !== null ? "talking" : "idle";
   const roast = mode === "roast";
 
   return (
@@ -156,9 +156,9 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
             <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "rounded-br-md bg-brand text-white" : roast ? "rounded-bl-md bg-danger-bg text-ink" : "rounded-bl-md bg-slate-100"}`}>
               {m.content}
               {m.role === "assistant" && tts.supported && (
-                <button type="button" onClick={() => (tts.speakingId === i ? tts.stop() : tts.speak(i, m.content, mode))}
+                <button type="button" onClick={() => (tts.speakingId === i || tts.loadingId === i ? tts.stop() : tts.speak(i, m.content, mode))}
                   className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-brand-text hover:underline">
-                  <span aria-hidden="true">{tts.speakingId === i ? "⏹" : "▶"}</span>{tts.speakingId === i ? "Dừng đọc" : "Nghe Ngưu AI đọc"}
+                  <span aria-hidden="true">{tts.loadingId === i ? "⏳" : tts.speakingId === i ? "⏹" : "▶"}</span>{tts.loadingId === i ? "Đang tạo giọng đọc…" : tts.speakingId === i ? "Dừng đọc" : "Nghe Ngưu AI đọc"}
                 </button>
               )}
             </div>

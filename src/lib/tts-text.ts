@@ -65,3 +65,21 @@ export function speechChunks(md: string, max = 180): SpeechChunk[] {
   pushVi(text.slice(last));
   return out;
 }
+
+/**
+ * Đoạn gửi dịch vụ đọc trên máy chủ (Google Cloud TTS): gộp các đoạn liền nhau cùng ngôn ngữ, cắt tổng số ký tự
+ * ở `maxChars` (giới hạn chi phí mỗi lần đọc). Trả về cả số ký tự thực gửi để ghi chi phí.
+ */
+export function speechSegments(md: string, maxChars = 1500): { segments: SpeechChunk[]; chars: number } {
+  const segments: SpeechChunk[] = [];
+  let chars = 0;
+  for (const c of speechChunks(md)) {
+    if (chars >= maxChars) break;
+    const text = c.text.slice(0, maxChars - chars);
+    chars += text.length;
+    const last = segments.at(-1);
+    if (last && last.lang === c.lang) last.text += " " + text;
+    else segments.push({ text, lang: c.lang });
+  }
+  return { segments, chars };
+}
