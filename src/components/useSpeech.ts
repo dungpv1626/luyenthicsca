@@ -108,45 +108,65 @@ export function useSpeech() {
   const speakLive = useCallback((id: number, mode: TutorMode) => {
     stop();
     const my = run.current;
+    const fast = voiceRef.current === "fast";
     let ready: string[] = [], ended = false, full = "";
     const wake = () => { const w = wakeRef.current; wakeRef.current = null; w?.(); };
     const waitMore = () => new Promise<void>((r) => { wakeRef.current = r; });
+
+    // Tạo giọng NGAY khi một đoạn chữ đã chắc chắn (không chờ đoạn trước đọc xong), tối đa LIMIT yêu cầu cùng lúc để
+    // không chạm hạn mức của Google. Gemini mất 8–12 giây mỗi đoạn gần như bất kể độ dài, nên tạo song song sớm thì
+    // lúc đọc xong đoạn trước, đoạn sau thường đã sẵn sàng (không còn khoảng lặng cộng dồn).
+    // Đoạn đầu "auto" (Gemini, lỗi thì Neural2); các đoạn sau đoán là Gemini, nếu đoạn đầu ra Neural2 thì tạo lại bằng Neural2 (nhanh).
+    type Got = { src: string; engine: "gemini" | "neural2" } | null;
+    const LIMIT = fast ? 4 : 3;
+    const jobs: (Promise<Got> | undefined)[] = [];
+    const waiting: { i: number; res: (g: Got) => void }[] = [];
+    let active = 0;
+    const pump = () => {
+      while (active < LIMIT && waiting.length && run.current === my) {
+        const { i, res } = waiting.shift()!;
+        active++;
+        const eng = fast ? "neural2" : i === 0 ? "auto" : "gemini";
+        (async () => {
+          let r = await fetchChunk(ready[i], mode, eng);
+          if (!r && i > 0) r = await fetchChunk(ready[i], mode, eng); // lỗi giữa chừng: thử lại một lần
+          return r;
+        })().then(res, () => res(null)).finally(() => { active--; pump(); });
+      }
+    };
+    const schedule = (i: number) => {
+      if (jobs[i] || i >= ready.length) return;
+      jobs[i] = new Promise<Got>((res) => { waiting.push({ i, res }); });
+      pump();
+    };
     const update = (t: string, done: boolean) => {
       if (run.current !== my) return;
       full = t; ended = done;
       const plan = ttsPlan(t);
       ready = done ? plan : plan.slice(0, -1); // đoạn cuối còn có thể dài thêm
+      if (serverTts) for (let k = 0; k < ready.length; k++) schedule(k);
       wake();
     };
     (async () => {
       if (!serverTts) { while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); return; }
       setLoadingId(id);
-      let engine: "auto" | "gemini" | "neural2" = voiceRef.current === "fast" ? "neural2" : "auto";
-      const jobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] = [];
-      const get = (i: number) => {
-        if (i >= ready.length) return undefined;
-        jobs[i] ??= (async () => {
-          let r = await fetchChunk(ready[i], mode, engine);
-          if (!r && i > 0) r = await fetchChunk(ready[i], mode, engine); // lỗi giữa chừng: thử lại một lần, không dừng
-          return r;
-        })();
-        return jobs[i];
-      };
+      let engine0: "gemini" | "neural2" | null = null;
       const a = audio.current ?? (audio.current = new Audio());
       let played = 0;
       for (let i = 0; ; i++) {
         while (i >= ready.length && !ended && run.current === my) await waitMore();
         if (run.current !== my || i >= ready.length) break;
-        // chờ đoạn kế tiếp chưa tạo xong: báo "đang lấy giọng" (không để màn hình ghi "đang nói" trong lúc im lặng)
-        const pendingJob = get(i);
+        schedule(i);
+        // chờ đoạn chưa tạo xong: báo "đang lấy giọng" (không để màn hình ghi "đang nói" trong lúc im lặng)
         let waitingShown = false;
         const slow = played ? setTimeout(() => { if (run.current === my) { waitingShown = true; setLoadingId(id); setCaption(""); } }, 600) : null;
-        const got = await pendingJob;
+        let got = await jobs[i];
+        if (i === 0 && got) engine0 = got.engine;
+        // đoạn đầu ra Neural2 (Gemini lỗi) mà đoạn này là Gemini: tạo lại bằng Neural2 cho cả câu một giọng
+        if (i > 0 && got && engine0 === "neural2" && got.engine !== "neural2") got = await fetchChunk(ready[i], mode, "neural2");
         if (slow) clearTimeout(slow);
         if (waitingShown && run.current === my) setLoadingId(null);
         if (run.current !== my) return;
-        if (got && i === 0) engine = got.engine;
-        get(i + 1); get(i + 2); // tạo trước 2 đoạn kế tiếp trong lúc đọc đoạn này (đoạn nhỏ, tối đa 3 yêu cầu cùng lúc)
         if (!got) {
           if (!played) { setLoadingId(null); while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); break; }
           console.warn("Ngưu AI: bỏ qua đoạn giọng lỗi", i);
