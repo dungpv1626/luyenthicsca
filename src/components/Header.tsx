@@ -10,7 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 export type PlanBadge = { label: string; days: number | null; paid: boolean } | null;
 
-export function Header({ me, plan = null }: { me: Me | null; plan?: PlanBadge }) {
+export function Header({ me, plan = null, avatar = null }: { me: Me | null; plan?: PlanBadge; avatar?: string | null }) {
   const staff = !!me && isStaff(me.role);
   const student = !!me && !staff;
   return (
@@ -24,7 +24,7 @@ export function Header({ me, plan = null }: { me: Me | null; plan?: PlanBadge })
             : plan?.paid ? <Link href="/thi-thu" className="btn-light hidden !px-4 sm:inline-flex lg:hidden xl:inline-flex">Làm đề ngay</Link>
             : <Link href="/quick-test" className="btn-light hidden !px-4 sm:inline-flex lg:hidden xl:inline-flex">Thi thử miễn phí</Link>}
           {me ? (
-            <AccountMenu name={me.full_name || me.email} roleLabel={staff ? ROLES[me.role] : null} plan={plan}>
+            <AccountMenu name={me.full_name || me.email} roleLabel={staff ? ROLES[me.role] : null} plan={plan} avatar={avatar}>
               <form action={signOut}><button className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100">Đăng xuất</button></form>
             </AccountMenu>
           ) : (

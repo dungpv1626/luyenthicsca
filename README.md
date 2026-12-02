@@ -183,6 +183,10 @@ Migration `0024_vip_support.sql` (đã chạy). Học viên gói V1/V2 còn hạ
 - Avatar `public/nguu/*.webp` (cắt từ ảnh gốc, ảnh gốc không đưa lên repo), chuyển động bằng CSS (`NguuAvatar`): thở, nghiêng đầu khi nghĩ, gật gù khi trả lời, lóe kính; Bố Đời có viền bốc hỏa. Có video biểu cảm thì thay trong `NguuAvatar`.
 - Chi phí ghi vào `ai_spend` với nhãn `Gia sư AI` / `Gia sư AI · Bố Đời`; Quản trị → Phân tích đếm riêng lượt Bố Đời.
 
+## Thông tin cá nhân học viên
+
+**Migration `0026_profile_avatar.sql` cần chạy** (Supabase SQL Editor): cột `profiles.avatar_url` và Storage bucket `avatars` (công khai, 512 KB, chỉ ảnh). Trang `/tai-khoan` (menu tài khoản → Thông tin cá nhân): đổi họ tên, điện thoại, đối tượng, mục tiêu, ngày thi, ảnh đại diện (thu nhỏ 256×256 WEBP ở trình duyệt, máy chủ tải lên bằng service role). Chưa chạy migration thì vẫn sửa được thông tin, chỉ chưa đổi được ảnh.
+
 ## Chính sách và tờ khai Bộ Công Thương
 
 - 9 văn bản gốc: `Chinh_sach_rieng/*.docx`; nội dung trên website: `src/content/policies.ts`, trang dùng chung `src/components/PolicyPage.tsx`, mỗi văn bản một đường dẫn:

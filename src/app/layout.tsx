@@ -1,3 +1,4 @@
+import { adminDb } from "@/lib/supabase/admin";
 import type { Metadata } from "next";
 import { SITE_URL } from "@/lib/seo";
 import "./globals.css";
@@ -33,6 +34,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const me = await getMe();
   // Gói của học viên để hiện ở menu tài khoản (nhân viên không có gói)
   const acc = me && !isStaff(me.role) ? await getAccess(me.id) : null;
+  // ảnh đại diện đọc riêng, chịu được khi chưa chạy migration 0026 (cột chưa có thì data = null)
+  const avatar = me ? ((await adminDb().from("profiles").select("avatar_url").eq("id", me.id).maybeSingle()).data as { avatar_url?: string | null } | null)?.avatar_url ?? null : null;
   const plan = acc ? { label: planDef(acc.plan).name, days: acc.endsAt ? daysLeft(acc.endsAt) : null, paid: hasPaidAccess(acc) } : null;
   const isAdmin = ((await headers()).get("x-pathname") ?? "").startsWith("/admin");
   return (
@@ -42,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ChromeSync />
         <AttributionTracker />
         {CF_BEACON && <Script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_BEACON })} strategy="afterInteractive" />}
-        <div data-chrome><Header me={me} plan={plan} /></div>
+        <div data-chrome><Header me={me} plan={plan} avatar={avatar} /></div>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 pb-24 lg:pb-8">{children}</main>
         <div data-chrome><Footer /></div>
         <div data-chrome><BottomNav /></div>

@@ -49,10 +49,15 @@ export function NguuCall(p: {
   }, [p.speaking, p.loading, p.pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const firstSentence = (s: string) => speakable(s).replace(/\n+/g, " ").split(/(?<=[.!?…])\s/)[0]?.slice(0, 240) ?? "";
+  // chữ đang chảy về (trả lời chưa xong): hiện câu mới nhất trong bong bóng trong lúc chờ giọng
+  const live = p.pending && p.msgs.at(-1)?.role === "assistant" ? p.msgs.at(-1)!.content : "";
+  const lastSentence = (s: string) => speakable(s).replace(/\n+/g, " ").split(/(?<=[.!?…])\s/).filter(Boolean).slice(-2).join(" ").slice(-240);
   const bubble = mic.listening ? (mic.heard ? `“${mic.heard}”` : "Đang nghe… nói câu hỏi của bạn đi")
+    : p.caption ? p.caption
+    : live ? lastSentence(live)
     : p.pending ? (roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…")
     : p.loading ? "Đang lấy giọng…"
-    : p.caption || (p.lastReply ? firstSentence(p.lastReply) : roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé.");
+    : (p.lastReply ? firstSentence(p.lastReply) : roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé.");
   const status = mic.listening ? "Đang nghe bạn nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : p.speaking ? "Đang nói…" : "Sẵn sàng";
 
   const talk = () => { if (p.out) return; if (mic.listening) mic.stop(); else listen(); };

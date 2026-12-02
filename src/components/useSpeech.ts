@@ -46,8 +46,10 @@ export function useSpeech() {
     return () => { window.speechSynthesis.removeEventListener("voiceschanged", pick); window.speechSynthesis.cancel(); audio.current?.pause(); };
   }, []);
 
+  const wakeRef = useRef<(() => void) | null>(null); // đánh thức vòng đọc đang chờ chữ (khi dừng)
   const stop = useCallback(() => {
     run.current++;
+    wakeRef.current?.(); wakeRef.current = null;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     audio.current?.pause();
     setSpeakingId(null); setLoadingId(null); setCaption("");
@@ -90,51 +92,67 @@ export function useSpeech() {
       }).catch(() => null);
   };
 
-  const speak = useCallback(async (id: number, text: string, mode: TutorMode) => {
+  /**
+   * Đọc theo dòng chữ đang chảy về: push(toànBộChữ) mỗi khi có thêm, end(chữCuối) khi xong. Câu trả lời được chia đoạn
+   * bằng ttsPlan; đoạn nào đã chắc chắn (đã có chữ phía sau) thì tạo giọng ngay, nên câu đầu được đọc khi Claude còn đang viết.
+   * Đoạn đầu chọn giọng (Gemini, lỗi thì Neural2), các đoạn sau dùng đúng giọng đó; chỉ tạo trước đoạn kế tiếp (không vượt hạn mức 429).
+   */
+  const speakLive = useCallback((id: number, mode: TutorMode) => {
     stop();
     const my = run.current;
-    if (!serverTts) { speakBrowser(id, text, mode, my); return; }
-    // chia đoạn: đoạn đầu ngắn để có tiếng sớm, đoạn thứ hai vừa phải để kịp tạo trong lúc đọc đoạn đầu
-    const chunks = ttsPlan(text);
-    if (!chunks.length) return;
-    setLoadingId(id);
-    // đoạn đầu chọn giọng (Gemini, lỗi thì Neural2); các đoạn sau dùng ĐÚNG giọng đó và tạo GỐI ĐẦU: chỉ tạo trước
-    // đoạn kế tiếp trong lúc đang đọc (gửi dồn cùng lúc thì vượt hạn mức 429 của Google và từng đoạn chậm hơn)
-    let engine: "auto" | "gemini" | "neural2" = "auto";
-    const jobs: (Promise<{ src: string; engine: "gemini" | "neural2" } | null> | undefined)[] = [];
-    const get = (i: number) => {
-      if (i >= chunks.length) return undefined;
-      jobs[i] ??= (async () => {
-        let r = await fetchChunk(chunks[i], mode, engine);
-        if (!r && i > 0) r = await fetchChunk(chunks[i], mode, engine); // lỗi giữa chừng: thử lại một lần, không dừng
-        return r;
-      })();
-      return jobs[i];
-    };
-    get(0);
-    const a = audio.current ?? (audio.current = new Audio());
-    let played = 0;
-    for (let i = 0; i < chunks.length; i++) {
-      const got = await get(i);
-      if (got && i === 0) engine = got.engine;
-      get(i + 1); // tạo trước đoạn kế tiếp trong lúc đọc đoạn này
-      const src = got?.src ?? null;
+    let ready: string[] = [], ended = false, full = "";
+    const wake = () => { const w = wakeRef.current; wakeRef.current = null; w?.(); };
+    const waitMore = () => new Promise<void>((r) => { wakeRef.current = r; });
+    const update = (t: string, done: boolean) => {
       if (run.current !== my) return;
-      if (!src) { if (!played) { setLoadingId(null); speakBrowser(id, text, mode, my); } break; }
-      if (!played) { setLoadingId(null); setSpeakingId(id); }
-      setCaption(stripAudioTags(chunks[played]).trim());
-      played++;
-      a.src = src;
-      a.playbackRate = rateRef.current;
-      const ok = await new Promise<boolean>((resolve) => {
-        a.onended = () => resolve(true);
-        a.onerror = () => resolve(false);
-        a.play().catch(() => resolve(false));
-      });
-      if (!ok || run.current !== my) break;
-    }
-    if (run.current === my) { setLoadingId(null); setSpeakingId(null); setCaption(""); }
+      full = t; ended = done;
+      const plan = ttsPlan(t);
+      ready = done ? plan : plan.slice(0, -1); // đoạn cuối còn có thể dài thêm
+      wake();
+    };
+    (async () => {
+      if (!serverTts) { while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); return; }
+      setLoadingId(id);
+      let engine: "auto" | "gemini" | "neural2" = "auto";
+      const jobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] = [];
+      const get = (i: number) => {
+        if (i >= ready.length) return undefined;
+        jobs[i] ??= (async () => {
+          let r = await fetchChunk(ready[i], mode, engine);
+          if (!r && i > 0) r = await fetchChunk(ready[i], mode, engine); // lỗi giữa chừng: thử lại một lần, không dừng
+          return r;
+        })();
+        return jobs[i];
+      };
+      const a = audio.current ?? (audio.current = new Audio());
+      let played = 0;
+      for (let i = 0; ; i++) {
+        while (i >= ready.length && !ended && run.current === my) await waitMore();
+        if (run.current !== my || i >= ready.length) break;
+        const got = await get(i);
+        if (run.current !== my) return;
+        if (got && i === 0) engine = got.engine;
+        get(i + 1); // tạo trước đoạn kế tiếp trong lúc đọc đoạn này
+        if (!got) { if (!played) { setLoadingId(null); while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); } break; }
+        if (!played) { setLoadingId(null); setSpeakingId(id); }
+        setCaption(stripAudioTags(ready[i]).trim());
+        played++;
+        a.src = got.src;
+        a.playbackRate = rateRef.current;
+        const ok = await new Promise<boolean>((resolve) => {
+          a.onended = () => resolve(true);
+          a.onerror = () => resolve(false);
+          a.play().catch(() => resolve(false));
+        });
+        if (!ok || run.current !== my) break;
+      }
+      if (run.current === my) { setLoadingId(null); setSpeakingId(null); setCaption(""); }
+    })();
+    return { push: (t: string) => update(t, false), end: (t: string) => update(t, true) };
   }, [stop, speakBrowser]);
 
-  return { supported: server || browser, speakingId, loadingId, speak, stop, caption, rate, setRate };
+  /** Đọc một câu trả lời đã có đủ chữ. */
+  const speak = useCallback((id: number, text: string, mode: TutorMode) => { speakLive(id, mode).end(text); }, [speakLive]);
+
+  return { supported: server || browser, speakingId, loadingId, speak, speakLive, stop, caption, rate, setRate };
 }

@@ -1,10 +1,11 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 /** Menu tài khoản (avatar). `children` là form đăng xuất render từ server. `roleLabel` có giá trị = nhân viên: menu chỉ gồm việc quản trị. */
-export function AccountMenu({ name, roleLabel, plan = null, children }: { name: string; roleLabel: string | null; plan?: { label: string; days: number | null; paid: boolean } | null; children: React.ReactNode }) {
+export function AccountMenu({ name, roleLabel, plan = null, avatar = null, children }: { name: string; roleLabel: string | null; plan?: { label: string; days: number | null; paid: boolean } | null; avatar?: string | null; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
   const ref = useRef<HTMLDivElement>(null);
@@ -18,7 +19,7 @@ export function AccountMenu({ name, roleLabel, plan = null, children }: { name: 
   return (
     <div ref={ref} className="relative">
       <button onClick={() => setOpen(!open)} aria-label="Tài khoản" aria-expanded={open} className="flex h-10 items-center gap-2 rounded-full border border-white/40 pl-1 pr-3 text-sm font-semibold text-white transition hover:bg-white/10">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-sm font-bold text-navy">{(name.trim()[0] ?? "?").toUpperCase()}</span>
+        {avatar ? <img src={avatar} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span className="grid h-8 w-8 place-items-center rounded-full bg-surface text-sm font-bold text-navy">{(name.trim()[0] ?? "?").toUpperCase()}</span>}
         <span className="hidden max-w-[7rem] truncate xl:block">{name}</span>
       </button>
       {open && (
@@ -32,6 +33,7 @@ export function AccountMenu({ name, roleLabel, plan = null, children }: { name: 
             <Link href="/admin" className={item}>Trang quản trị</Link>
           ) : (
             <>
+              <Link href="/tai-khoan" className={item}>Thông tin cá nhân</Link>
               <Link href="/dashboard" className={item}>Tổng quan</Link>
               <Link href="/ai" className={item}>Hồ sơ năng lực</Link>
               <Link href="/lo-trinh" className={item}>Lộ trình của tôi</Link>
