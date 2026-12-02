@@ -42,7 +42,7 @@ Full check before committing: `npm run typecheck && npm test && npm run build`.
 
 ## Trạng thái dự án (cập nhật 02/12/2026)
 
-Nhánh làm việc và triển khai: `claude/serene-turing-cvhqs0` (cũng là nhánh chính). Commit đã triển khai gần nhất: `b220d8f` (Cloudflare version `47b823d9`). Migration đã chạy trên DB thật: tới **0025**; **0026 (ảnh đại diện) chưa xác nhận đã chạy**. Job GitHub Actions có thể đẩy commit lên nhánh chính, nên `git pull` trước khi commit. Xem nhật ký Worker trực tiếp: `npx wrangler tail luyenthicsca --format json` (wrangler đã đăng nhập OAuth trên máy).
+Nhánh làm việc và triển khai: `claude/serene-turing-cvhqs0` (cũng là nhánh chính). Commit đã triển khai gần nhất: `e845fde` (Cloudflare version `e29640d7`, Ngưu AI mượt hơn: chia đoạn giọng tăng dần, prompt caching, avatar không chớp). Migration đã chạy trên DB thật: tới **0025**; **0026 (ảnh đại diện) chưa xác nhận đã chạy**. Job GitHub Actions có thể đẩy commit lên nhánh chính, nên `git pull` trước khi commit. Xem nhật ký Worker trực tiếp: `npx wrangler tail luyenthicsca --format json` (wrangler đã đăng nhập OAuth trên máy).
 
 ### Đã hoàn thành và đang chạy trên luyenthicsca.edu.vn
 - **Nhân viên tách khỏi giao diện học viên:** nhân viên vào thẳng `/admin`, học viên dùng `requireStudent` (`src/lib/auth.ts`), đổi mật khẩu nhân viên ở `/admin/doi-mat-khau`. Giáo viên chỉ làm môn được gán (`profiles.review_subjects`, `src/lib/reviewer.ts`).
