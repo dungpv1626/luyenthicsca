@@ -16,9 +16,13 @@ export function NguuCall(p: {
   mode: TutorMode; state: NguuState; reaction: NguuReaction | null; speaking: boolean; loading: boolean; pending: boolean;
   caption: string; lastReply: string; error: string; out: boolean; left: number | null; limit: number | null;
   rate: number; setRate: (r: number) => void; onSend: (text: string) => void; onStop: () => void; onClose: () => void;
+  msgs: { role: "user" | "assistant"; content: string }[];
 }) {
   const mic = useListen();
   const [typing, setTyping] = useState(false);
+  const [history, setHistory] = useState(false); // xem lại lịch sử trò chuyện
+  const histEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (history) histEnd.current?.scrollIntoView({ block: "end" }); }, [history, p.msgs.length]);
   const [text, setText] = useState("");
   const roast = p.mode === "roast";
   // Nói chuyện rảnh tay: vào cuộc gọi là nghe luôn; Ngưu AI nói xong thì tự mở micro nghe tiếp (tắt được)
@@ -58,7 +62,10 @@ export function NguuCall(p: {
           <p className="text-lg font-extrabold">Ngưu AI</p>
           <p className="text-xs text-white/70">{roast ? "🔥 Cợt nhả · Bố Đời" : "🎓 Nghiêm túc"}{p.left != null && p.limit != null ? ` · còn ${p.left}/${p.limit} lượt` : ""}</p>
         </div>
-        <button type="button" onClick={p.onClose} aria-label="Kết thúc cuộc gọi" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"><Icon name="x" className="h-5 w-5" /></button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setHistory(!history)} aria-pressed={history} aria-label="Lịch sử trò chuyện" className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold ${history ? "bg-white text-slate-900" : "bg-white/15 hover:bg-white/25"}`}><Icon name="chat" className="h-4 w-4" />Lịch sử{p.msgs.length ? ` (${Math.ceil(p.msgs.length / 2)})` : ""}</button>
+          <button type="button" onClick={p.onClose} aria-label="Kết thúc cuộc gọi" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"><Icon name="x" className="h-5 w-5" /></button>
+        </div>
       </div>
 
       {/* giữa: Ngưu AI to + vầng sáng + bong bóng chat + sóng âm */}
@@ -70,9 +77,9 @@ export function NguuCall(p: {
         </div>
 
         {/* bong bóng chat (đuôi chỉ lên Ngưu AI) */}
-        <div aria-live="polite" className="relative mt-6 w-full rounded-3xl bg-white px-5 py-4 text-center text-[15px] font-semibold leading-relaxed text-slate-900 shadow-2xl">
+        <div aria-live="polite" className="relative mt-6 w-full rounded-3xl bg-white px-5 py-4 text-[15px] font-semibold leading-relaxed text-slate-900 shadow-2xl">
           <span aria-hidden="true" className="absolute -top-2 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 bg-white" />
-          <span className="relative line-clamp-5">{bubble}</span>
+          <p className={`relative max-h-40 overflow-y-auto whitespace-pre-line break-words ${bubble.length > 90 ? "text-left" : "text-center"}`}>{bubble}</p>
         </div>
 
         <div aria-hidden="true" className="mt-5 flex h-8 items-center gap-1.5">
@@ -82,6 +89,20 @@ export function NguuCall(p: {
         </div>
         {(p.error || mic.error) && <p role="alert" className="mt-2 rounded-xl bg-black/30 px-3 py-2 text-center text-xs text-amber-200">{p.error || mic.error}</p>}
       </div>
+
+      {history && (
+        <div className="absolute inset-x-0 bottom-44 top-20 z-10 mx-auto w-full max-w-md overflow-y-auto rounded-3xl bg-black/45 p-3 backdrop-blur-md" aria-label="Lịch sử trò chuyện">
+          {!p.msgs.length && <p className="p-4 text-center text-sm text-white/70">Chưa có câu nào. Bấm micro và hỏi Ngưu AI nhé.</p>}
+          <div className="space-y-2">
+            {p.msgs.map((m, i) => (
+              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${m.role === "user" ? "rounded-br-md bg-sky-500 text-white" : "rounded-bl-md bg-white text-slate-900"}`}>{m.role === "assistant" ? stripAudioTags(m.content) : m.content}</div>
+              </div>
+            ))}
+          </div>
+          <div ref={histEnd} />
+        </div>
+      )}
 
       {/* dưới: tốc độ, micro, gõ chữ */}
       <div className="relative flex w-full max-w-md flex-col items-center gap-3">

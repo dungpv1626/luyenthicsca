@@ -75,17 +75,18 @@ export function useSpeech() {
     });
   }, []);
 
-  /** Lấy âm thanh một đoạn từ máy chủ qua /api/tts (có nhớ); các đoạn chạy song song thật, không chặn câu hỏi. */
-  const fetchChunk = (chunk: string, mode: TutorMode): Promise<string | null> => {
-    const key = `${mode}|${chunk}`;
+  /** Lấy âm thanh một đoạn từ máy chủ qua /api/tts (có nhớ); trả kèm giọng máy chủ đã dùng để chốt cho các đoạn sau. */
+  const fetchChunk = (chunk: string, mode: TutorMode, engine: "auto" | "gemini" | "neural2"): Promise<{ src: string; engine: "gemini" | "neural2" } | null> => {
+    const key = `${mode}|${engine}|${chunk}`;
     const hit = audioCache.get(key);
-    if (hit) return Promise.resolve(hit);
-    return fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: chunk, mode }), signal: AbortSignal.timeout(45_000) })
+    if (hit) return Promise.resolve({ src: hit, engine: engine === "neural2" ? "neural2" : "gemini" });
+    return fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: chunk, mode, engine }), signal: AbortSignal.timeout(90_000) })
       .then(async (res) => {
         if (!res.ok) return null;
+        const used = res.headers.get("x-tts-engine") === "neural2" ? "neural2" : "gemini";
         const src = URL.createObjectURL(await res.blob());
         audioCache.set(key, src);
-        return src;
+        return { src, engine: used } as const;
       }).catch(() => null);
   };
 
@@ -97,11 +98,18 @@ export function useSpeech() {
     const chunks = ttsPlan(text);
     if (!chunks.length) return;
     setLoadingId(id);
-    const jobs = chunks.map((c) => fetchChunk(c, mode));
+    // đoạn đầu chọn giọng (Gemini, lỗi thì Neural2); các đoạn sau tạo song song với ĐÚNG giọng đó → cả câu một giọng
+    const first = fetchChunk(chunks[0], mode, "auto");
+    let restJobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] | null = null;
+    const jobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] = chunks.map((_, i) => i === 0 ? first : first.then((f) => {
+      restJobs ??= chunks.slice(1).map((c) => fetchChunk(c, mode, f?.engine ?? "neural2"));
+      return f ? restJobs[i - 1] : null;
+    }));
     const a = audio.current ?? (audio.current = new Audio());
     let played = 0;
     for (const job of jobs) {
-      const src = await job;
+      const got = await job;
+      const src = got?.src ?? null;
       if (run.current !== my) return;
       if (!src) { if (!played) { setLoadingId(null); speakBrowser(id, text, mode, my); } break; }
       if (!played) { setLoadingId(null); setSpeakingId(id); }

@@ -50,7 +50,7 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
   const auth = ttsKey() ? null : await googleAccessToken(); // không có khóa API thì đăng nhập bằng service account
   const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize${auth ? "" : `?key=${encodeURIComponent(ttsKey())}`}`, {
     method: "POST",
-    signal: AbortSignal.timeout(20_000), // quá 20 giây thì bỏ (Gemini lỗi → dùng Neural2)
+    signal: AbortSignal.timeout(20_000), // Neural2 thường dưới 2 giây
     headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
     body: JSON.stringify({ input: { text }, voice: { languageCode, name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate, pitch } }),
   });
@@ -61,13 +61,13 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
 }
 
 /** Gemini-TTS qua Cloud Text-to-Speech: một lần cho cả đoạn, có lời dặn giọng điệu. */
-async function synthGemini(text: string, mode: TutorMode): Promise<Uint8Array> {
+async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000): Promise<Uint8Array> {
   const g = GEMINI[mode];
   // Gemini-TTS cần đăng nhập bằng service account (GOOGLE_SA_JSON); chưa có thì thử khóa API (thường bị từ chối → dùng Neural2)
   const auth = await googleAccessToken();
   const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize${auth ? "" : `?key=${encodeURIComponent(ttsKey())}`}`, {
     method: "POST",
-    signal: AbortSignal.timeout(20_000), // quá 20 giây thì bỏ (Gemini lỗi → dùng Neural2)
+    signal: AbortSignal.timeout(timeoutMs),
     headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
     body: JSON.stringify({ input: { text, prompt: g.prompt }, voice: { languageCode: "vi-VN", name: g.voice, model_name: geminiModel() }, audioConfig: { audioEncoding: "MP3" } }),
   });
@@ -78,7 +78,12 @@ async function synthGemini(text: string, mode: TutorMode): Promise<Uint8Array> {
 }
 
 /** Tạo giọng cho một đoạn (đã làm sạch ở trình duyệt bằng ttsPlan) cho học viên `userId`. */
-export async function speakForUser(userId: string, text: string, modeIn: string): Promise<{ audio?: Uint8Array; error?: string; status?: number }> {
+export type Engine = "auto" | "gemini" | "neural2";
+/**
+ * `engine`: "auto" (đoạn đầu: thử Gemini, lỗi thì Neural2) hoặc giọng đã chốt cho cả câu trả lời ("gemini" / "neural2"),
+ * để các đoạn sau cùng một giọng (trước đây đoạn nào Gemini chậm thì đổi sang Neural2 giữa chừng → hai giọng khác nhau).
+ */
+export async function speakForUser(userId: string, text: string, modeIn: string, engineIn: Engine = "auto"): Promise<{ audio?: Uint8Array; error?: string; status?: number; engine?: "gemini" | "neural2" }> {
   const me = { id: userId };
   if (!ttsConfigured()) return { error: "Giọng đọc chưa được cấu hình.", status: 503 };
   const mode: TutorMode = isTutorMode(modeIn) ? modeIn : "serious";
@@ -86,32 +91,41 @@ export async function speakForUser(userId: string, text: string, modeIn: string)
   const { segments, chars } = speechSegments(stripAudioTags(chunk), MAX_CHARS);
   if (!segments.length) return { error: "Không có nội dung để đọc.", status: 400 };
 
-  const key = `${mode}|${chunk}`;
+  const key = `${mode}|${engineIn}|${chunk}`;
   const hit = cache.get(key);
-  if (hit) return { audio: hit };
+  if (hit) return { audio: hit, engine: engineIn === "neural2" ? "neural2" : "gemini" };
 
   const day = new Date().toISOString().slice(0, 10), dk = `${me.id}|${day}`;
   if ((daily.get(dk) ?? 0) + chars > DAILY_CHARS) return { error: "Hôm nay bạn đã nghe đọc nhiều lần, hãy đọc chữ hoặc quay lại vào ngày mai.", status: 429 };
 
   const v = VOICES[mode];
-  let engine = "Gemini";
+  let engine: "gemini" | "neural2" = engineIn === "neural2" ? "neural2" : "gemini";
+  const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
+  const t0 = Date.now();
   try {
     let parts: Uint8Array[];
-    try {
-      parts = [await synthGemini(chunk, mode)];
-    } catch (e) {
-      console.error("gemini tts failed, dùng Neural2:", e);
-      engine = "Neural2";
-      parts = await Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
+    if (engine === "neural2") parts = await neural();
+    else if (engineIn === "gemini") {
+      // giọng đã chốt là Gemini: thử lại một lần thay vì đổi giọng
+      try { parts = [await synthGemini(chunk, mode, 40_000)]; } catch { parts = [await synthGemini(chunk, mode, 40_000)]; }
+    } else {
+      try {
+        parts = [await synthGemini(chunk, mode, 25_000)];
+      } catch (e) {
+        console.error("gemini tts failed, dùng Neural2 cho cả câu:", e);
+        engine = "neural2";
+        parts = await neural();
+      }
     }
+    console.log(`tts ${engine} ${chars} ký tự ${Date.now() - t0} ms`);
     // các đoạn MP3 cùng định dạng nối liền được thành một tệp
     const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let off = 0; for (const p of parts) { all.set(p, off); off += p.length; }
     if (cache.size > 200) cache.clear();
     cache.set(key, all);
     daily.set(dk, (daily.get(dk) ?? 0) + chars);
-    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${engine}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M) / 1e6).toFixed(4)), estimated: true });
-    return { audio: all };
+    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${engine === "gemini" ? "Gemini" : "Neural2"}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M) / 1e6).toFixed(4)), estimated: true });
+    return { audio: all, engine };
   } catch (e) {
     console.error("tts failed:", e);
     return { error: "Chưa đọc được, thử lại sau.", status: 502 };

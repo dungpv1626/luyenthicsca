@@ -106,7 +106,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     if (!t || m === mode) return;
     if (m === "roast" && !t.consented) { setAsking(true); return; }
     setAsking(false);
-    startSwitch(async () => { const r = await setTutorMode(m); if (r.error) setError(r.error); else setStore({ mode: m }); });
+    startSwitch(async () => { const r = await setTutorMode(m); if (r.error) setError(r.error); else { setStore({ mode: m }); if (m === "roast") setCall(true); } });
   }
 
   function send(raw: string) {
@@ -139,7 +139,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
       {call && (
         <NguuCall mode={mode} state={avatarState} reaction={reaction} speaking={tts.speakingId !== null} loading={tts.loadingId !== null} pending={pending}
           caption={tts.caption} lastReply={lastReply} error={error} out={!!out} left={t?.left ?? null} limit={t?.limit ?? null}
-          rate={tts.rate} setRate={tts.setRate} onSend={send} onStop={tts.stop} onClose={() => { tts.stop(); setCall(false); }} />
+          rate={tts.rate} setRate={tts.setRate} onSend={send} onStop={tts.stop} onClose={() => { tts.stop(); setCall(false); }} msgs={msgs} />
       )}
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>
@@ -187,7 +187,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
             {suggestions.length > 0 && <div className="mt-3 flex flex-wrap justify-center gap-2">{suggestions.map((s) => <button key={s} onClick={() => send(s)} className="inline-flex min-h-[2.75rem] items-center rounded-full border border-slate-200 bg-surface px-4 text-xs font-semibold text-ink hover:border-brand hover:text-brand-text">{s}</button>)}</div>}
           </div>
         )}
-        {asking && <RoastConsent onDone={() => setAsking(false)} onCancel={() => setAsking(false)} />}
+        {asking && <RoastConsent onDone={() => { setAsking(false); setCall(true); }} onCancel={() => setAsking(false)} />}
         {msgs.map((m, i) => (
           <div key={i} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             {m.role === "assistant" && <NguuAvatar size={28} mode={mode} />}
