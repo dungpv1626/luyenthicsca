@@ -115,6 +115,43 @@ export function ttsPlan(md: string, maxChars = 3000, first = 150, rest = 300): s
   return out;
 }
 
+/**
+ * Các câu ĐÃ CHẮC CHẮN của câu trả lời đang chảy về (giữ ký hiệu cảm xúc): chưa xong thì bỏ câu cuối vì có thể còn đang viết.
+ * Xuống dòng cũng là ranh giới câu (danh sách, các bước); câu không có dấu kết thì thêm dấu chấm để giọng đọc ngắt nhịp.
+ * Câu quá dài (không có dấu chấm) cắt ở dấu phẩy / dấu cách trước `max` ký tự.
+ */
+export function speechSentences(md: string, done: boolean, max = 300): string[] {
+  const parts = speakable(md, true).split(/(?<=[.!?…])\s+|\n+/).map((x) => x.replace(/\s+/g, " ").trim());
+  const ok = (done ? parts : parts.slice(0, -1)).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const out: string[] = [];
+  for (let s of ok) {
+    if (!/[.!?…:;,]$/.test(s)) s += ".";
+    while (s.length > max) {
+      const cut = Math.max(s.lastIndexOf(",", max), s.lastIndexOf(" ", max));
+      const at = cut > max / 3 ? cut + 1 : max;
+      out.push(s.slice(0, at).trim());
+      s = s.slice(at).trim();
+    }
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+/**
+ * Cắt đoạn giọng đọc kế tiếp từ các câu chắc chắn, bắt đầu ở câu `from` (đoạn đã cắt thì không đổi nữa, nên chữ chảy về
+ * thêm không làm lệch đoạn đã gửi đi tạo giọng). Trả null nếu nên chờ thêm chữ.
+ * - Đoạn đầu (`first`) hoặc khi máy đọc đang rảnh chờ (`hungry`): cắt ngay những câu đã có, để có tiếng sớm, không im lặng.
+ * - Còn lại: gom tới khi đủ `min` ký tự (ít yêu cầu hơn, giọng liền hơn), không quá `max`; xong câu trả lời (`done`) thì cắt hết.
+ */
+export function nextChunk(sents: string[], from: number, o: { first: boolean; hungry: boolean; done: boolean; min: number; max: number }): { text: string; to: number } | null {
+  if (from >= sents.length) return null;
+  const max = o.first ? Math.min(o.max, 160) : o.max;
+  let text = sents[from], to = from + 1;
+  while (to < sents.length && text.length + 1 + sents[to].length <= max) text += " " + sents[to++];
+  const full = to < sents.length; // dừng vì chạm max, phía sau còn câu
+  return o.first || o.hungry || o.done || full || text.length >= o.min ? { text, to } : null;
+}
+
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const INTERJ = /^(Ơ kìa|Ơ hay|Trời đất ơi|Trời ơi|Trời đất|Hả|Ủa alo|Ủa|Thôi xong|Chấn động|Ê|Này|Nghe cho kỹ này|Rồi)([,!?:…]*)\s*/i;
 

@@ -6,7 +6,7 @@ export type TutorResult = { reply?: string; error?: string; left?: number; limit
 
 /**
  * Gọi /api/tutor và nhận chữ dần (onText nhận toàn bộ chữ đã có mỗi lần có thêm). Hết luồng: đọc phần JSON sau \u0000.
- * Quá 90 giây không xong thì dừng và báo lỗi.
+ * Có phần JSON là trả kết quả ngay (không chờ đóng luồng). Quá 90 giây không xong thì dừng và báo lỗi.
  */
 export async function streamTutor(messages: ChatMsg[], ctx: { attemptId: string; questionId: string } | undefined, voice: boolean, onText: (full: string) => void): Promise<TutorResult> {
   let res: Response;
@@ -19,21 +19,33 @@ export async function streamTutor(messages: ChatMsg[], ctx: { attemptId: string;
     try { return (await res.json()) as TutorResult; } catch { return { error: "Ngưu AI đang bận, vui lòng thử lại." }; }
   }
   const reader = res.body.getReader(), dec = new TextDecoder();
-  let buf = "";
+  let buf = "", meta: (TutorResult & { empty?: boolean }) | null = null;
+  // gộp cập nhật chữ (tối đa ~16 lần/giây): mỗi lần cập nhật là vẽ lại Markdown + công thức cả câu trả lời, gọi theo từng mẩu chữ gây giật
+  let timer: ReturnType<typeof setTimeout> | null = null, last = 0;
+  const textOf = () => { const k = buf.indexOf("\u0000"); return k < 0 ? buf : buf.slice(0, k); };
+  const emit = () => { timer = null; last = Date.now(); onText(textOf()); };
+  const soon = () => { const wait = 60 - (Date.now() - last); if (wait <= 0) emit(); else timer ??= setTimeout(emit, wait); };
   try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
       const k = buf.indexOf("\u0000");
-      onText(k < 0 ? buf : buf.slice(0, k));
+      if (k >= 0) {
+        // có phần kết (JSON) là xong: không chờ máy chủ ghi sổ chi phí rồi đóng luồng, đọc nốt phần còn lại ở nền
+        try { meta = JSON.parse(buf.slice(k + 1)); } catch { /* JSON chưa về đủ */ }
+        if (meta) { void (async () => { try { while (!(await reader.read()).done); } catch { /* bỏ qua */ } })(); break; }
+      }
+      soon();
     }
   } catch {
-    return { reply: buf.split("\u0000")[0] || undefined, error: buf ? undefined : "Mất kết nối tới Ngưu AI, thử lại nhé." };
+    if (timer) clearTimeout(timer);
+    const t = textOf();
+    return { reply: t || undefined, error: t ? undefined : "Mất kết nối tới Ngưu AI, thử lại nhé." };
   }
-  const k = buf.indexOf("\u0000");
-  const text = (k < 0 ? buf : buf.slice(0, k)).trim();
-  let meta: TutorResult & { empty?: boolean } = {};
-  if (k >= 0) { try { meta = JSON.parse(buf.slice(k + 1)); } catch { /* bỏ qua */ } }
-  return { ...meta, reply: text || (meta.error ? undefined : "Xin lỗi, mình chưa trả lời được. Bạn thử diễn đạt lại nhé.") };
+  if (timer) clearTimeout(timer);
+  const text = textOf().trim();
+  if (!meta) { const k = buf.indexOf("\u0000"); if (k >= 0) { try { meta = JSON.parse(buf.slice(k + 1)); } catch { /* bỏ qua */ } } }
+  const m = meta ?? {};
+  return { ...m, reply: text || (m.error ? undefined : "Xin lỗi, mình chưa trả lời được. Bạn thử diễn đạt lại nhé.") };
 }

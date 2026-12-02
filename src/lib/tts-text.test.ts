@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sassySsml, speakable, speechChunks, speechSegments, stripAudioTags, ttsPlan } from "./tts-text.ts";
+import { nextChunk, sassySsml, speakable, speechChunks, speechSegments, speechSentences, stripAudioTags, ttsPlan } from "./tts-text.ts";
 
 test("speakable: bỏ Markdown, emoji; đọc công thức bằng chữ", () => {
   const s = speakable("## Lời giải\n**Bước 1:** $x^2 - 5x + 6 = 0$ 🔥\n- Δ = 1");
@@ -50,6 +50,23 @@ test("ttsPlan: đoạn đầu ngắn để có tiếng sớm, tổng không quá
   assert.ok(plan[1].length <= 225, "đoạn 2 ngắn để kịp tạo");
   assert.ok(plan.length >= 3);
   assert.ok(plan.join(" ").length <= 1500 + plan.length);
+});
+
+test("speechSentences: chưa xong thì bỏ câu cuối đang viết; xuống dòng là hết câu", () => {
+  assert.deepEqual(speechSentences("[scoffs] Hả? Câu này mà cũng hỏi. Đạo hàm", false), ["[scoffs] Hả?", "Câu này mà cũng hỏi."]);
+  assert.deepEqual(speechSentences("Các bước:\n- Tính delta\n- Kết luận", true), ["Các bước:", "Tính delta.", "Kết luận."]);
+  assert.ok(speechSentences("dài ".repeat(200), true, 300).every((s) => s.length <= 300));
+});
+
+test("nextChunk: đoạn đầu cắt ngay; sau đó gom đủ min, chạm max hoặc khi máy đọc rảnh", () => {
+  const s = ["Hả?", "Câu này dễ mà.", "Bước một tính delta.", "Bước hai kết luận."];
+  const o = { first: false, hungry: false, done: false, min: 100, max: 40 };
+  assert.deepEqual(nextChunk(s, 0, { ...o, first: true }), { text: "Hả? Câu này dễ mà. Bước một tính delta.", to: 3 });
+  assert.equal(nextChunk(s, 3, { ...o, max: 300 }), null, "chưa đủ min, chờ thêm chữ");
+  assert.deepEqual(nextChunk(s, 3, { ...o, max: 300, hungry: true }), { text: "Bước hai kết luận.", to: 4 });
+  assert.deepEqual(nextChunk(s, 2, { ...o, max: 300, done: true }), { text: "Bước một tính delta. Bước hai kết luận.", to: 4 });
+  assert.deepEqual(nextChunk(s, 1, o), { text: "Câu này dễ mà. Bước một tính delta.", to: 3 }, "chạm max thì cắt");
+  assert.equal(nextChunk(s, 4, { ...o, done: true }), null);
 });
 
 test("sassySsml: thán từ tách nhịp, câu hỏi/cảm thán lên giọng, thoát ký tự XML", () => {

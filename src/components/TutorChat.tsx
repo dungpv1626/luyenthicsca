@@ -135,7 +135,8 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     });
   }
 
-  const avatarState = pending || tts.loadingId !== null ? "thinking" : talking || tts.speakingId !== null ? "talking" : "idle";
+  // đang đọc thành tiếng thì luôn "nói" (Claude còn viết tiếp hay đang chờ đoạn giọng kế không làm avatar chuyển sang "nghĩ")
+  const avatarState = tts.speakingId !== null ? "talking" : pending || tts.loadingId !== null ? "thinking" : talking ? "talking" : "idle";
   const roast = mode === "roast";
 
   const lastReply = [...msgs].reverse().find((m) => m.role === "assistant")?.content ?? "";

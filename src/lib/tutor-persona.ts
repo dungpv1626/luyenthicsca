@@ -90,8 +90,15 @@ CHẾ ĐỘ: CỢT NHẢ – "BỐ ĐỜI" (học sinh đã tự nguyện bật 
 
 /** Lời dặn hệ thống cho một chế độ, kèm hồ sơ học viên. `care` = tin nhắn có dấu hiệu cần chuyển sang nghiêm túc. */
 export function systemPrompt(mode: TutorMode, profile: string, care = false): string {
-  const effective = care ? "serious" : mode;
-  return `${COMMON}${effective === "roast" ? ROAST : SERIOUS}${care && mode === "roast" ? "\nLƯU Ý: tin nhắn mới nhất có dấu hiệu học sinh không ổn hoặc muốn dừng trêu, nên lượt này trả lời NGHIÊM TÚC, ân cần, không cà khịa." : ""}
+  return personaCore(care ? "serious" : mode) + personaTail(mode, profile, care);
+}
+
+/** Phần lời dặn CỐ ĐỊNH theo chế độ (giống nhau với mọi học viên): đặt trước để Claude nhớ đệm (prompt caching), trả lời nhanh hơn. */
+export const personaCore = (effective: TutorMode) => COMMON + (effective === "roast" ? ROAST : SERIOUS);
+
+/** Phần lời dặn RIÊNG từng lượt: lưu ý chuyển nghiêm túc + hồ sơ học viên. */
+export function personaTail(mode: TutorMode, profile: string, care = false): string {
+  return `${care && mode === "roast" ? "\nLƯU Ý: tin nhắn mới nhất có dấu hiệu học sinh không ổn hoặc muốn dừng trêu, nên lượt này trả lời NGHIÊM TÚC, ân cần, không cà khịa." : ""}
 
 HỒ SƠ HỌC VIÊN (dữ liệu hệ thống, chỉ để cá nhân hóa):
 ${profile}`;

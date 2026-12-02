@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speechChunks, stripAudioTags, ttsPlan } from "@/lib/tts-text";
+import { nextChunk, speechChunks, speechSentences, stripAudioTags } from "@/lib/tts-text";
 import type { TutorMode } from "@/lib/tutor-persona";
 import { ttsAvailable } from "@/app/tts-actions";
 
@@ -101,22 +101,22 @@ export function useSpeech() {
   };
 
   /**
-   * Đọc theo dòng chữ đang chảy về: push(toànBộChữ) mỗi khi có thêm, end(chữCuối) khi xong. Câu trả lời được chia đoạn
-   * bằng ttsPlan; đoạn nào đã chắc chắn (đã có chữ phía sau) thì tạo giọng ngay, nên câu đầu được đọc khi Claude còn đang viết.
-   * Đoạn đầu chọn giọng (Gemini, lỗi thì Neural2), các đoạn sau dùng đúng giọng đó; chỉ tạo trước đoạn kế tiếp (không vượt hạn mức 429).
+   * Đọc theo dòng chữ đang chảy về: push(toànBộChữ) mỗi khi có thêm, end(chữCuối) khi xong.
+   * Chia đoạn TĂNG DẦN (speechSentences + nextChunk): đoạn đã cắt thì cố định; câu đầu tiên được cắt và tạo giọng ngay khi
+   * viết xong (có tiếng sớm), các đoạn sau gom vừa đủ; nếu máy đọc xong mà chưa có đoạn kế thì cắt ngay câu đã có (không im lặng).
+   * Tạo giọng song song tối đa LIMIT đoạn; đoạn đầu chọn giọng (Gemini, lỗi thì Neural2), các đoạn sau dùng đúng giọng đó.
    */
   const speakLive = useCallback((id: number, mode: TutorMode) => {
     stop();
     const my = run.current;
     const fast = voiceRef.current === "fast";
-    let ready: string[] = [], ended = false, full = "";
+    const size = fast ? { min: 100, max: 260 } : { min: 180, max: 360 }; // Gemini chậm theo số lần gọi → đoạn dài hơn
+    const MAX_TOTAL = 3000;
+    const chunks: string[] = [];
+    let used = 0, chars = 0, ended = false, capped = false, hungry = false, full = "", srv: boolean | null = serverTts;
     const wake = () => { const w = wakeRef.current; wakeRef.current = null; w?.(); };
     const waitMore = () => new Promise<void>((r) => { wakeRef.current = r; });
 
-    // Tạo giọng NGAY khi một đoạn chữ đã chắc chắn (không chờ đoạn trước đọc xong), tối đa LIMIT yêu cầu cùng lúc để
-    // không chạm hạn mức của Google. Gemini mất 8–12 giây mỗi đoạn gần như bất kể độ dài, nên tạo song song sớm thì
-    // lúc đọc xong đoạn trước, đoạn sau thường đã sẵn sàng (không còn khoảng lặng cộng dồn).
-    // Đoạn đầu "auto" (Gemini, lỗi thì Neural2); các đoạn sau đoán là Gemini, nếu đoạn đầu ra Neural2 thì tạo lại bằng Neural2 (nhanh).
     type Got = { src: string; engine: "gemini" | "neural2" } | null;
     const LIMIT = fast ? 4 : 3;
     const jobs: (Promise<Got> | undefined)[] = [];
@@ -128,42 +128,63 @@ export function useSpeech() {
         active++;
         const eng = fast ? "neural2" : i === 0 ? "auto" : "gemini";
         (async () => {
-          let r = await fetchChunk(ready[i], mode, eng);
-          if (!r && i > 0) r = await fetchChunk(ready[i], mode, eng); // lỗi giữa chừng: thử lại một lần
+          let r = await fetchChunk(chunks[i], mode, eng);
+          if (!r && i > 0) r = await fetchChunk(chunks[i], mode, eng); // lỗi giữa chừng: thử lại một lần
           return r;
         })().then(res, () => res(null)).finally(() => { active--; pump(); });
       }
     };
     const schedule = (i: number) => {
-      if (jobs[i] || i >= ready.length) return;
+      if (jobs[i] || i >= chunks.length || !srv) return;
       jobs[i] = new Promise<Got>((res) => { waiting.push({ i, res }); });
       pump();
+    };
+    /** Cắt thêm đoạn từ chữ hiện có (đoạn đã cắt không đổi), gửi tạo giọng ngay. */
+    const plan = () => {
+      if (run.current !== my || capped) return;
+      const sents = speechSentences(full, ended, size.max);
+      for (;;) {
+        const c = nextChunk(sents, used, { first: chunks.length === 0, hungry, done: ended, ...size });
+        if (!c) break;
+        const text = c.text.slice(0, MAX_TOTAL - chars);
+        chunks.push(text); used = c.to; chars += text.length; hungry = false;
+        schedule(chunks.length - 1);
+        if (chars >= MAX_TOTAL) { capped = true; break; }
+      }
+      wake();
     };
     const update = (t: string, done: boolean) => {
       if (run.current !== my) return;
       full = t; ended = done;
-      const plan = ttsPlan(t);
-      ready = done ? plan : plan.slice(0, -1); // đoạn cuối còn có thể dài thêm
-      if (serverTts) for (let k = 0; k < ready.length; k++) schedule(k);
-      wake();
+      plan();
+      if (done) wake();
     };
     (async () => {
-      if (!serverTts) { while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); return; }
+      // lần đầu mở trang có thể chưa biết máy chủ có giọng đọc không: chờ kiểm tra xong (trước đây câu đầu bị im lặng)
+      if (srv === null) {
+        checking ??= ttsAvailable().catch(() => false);
+        srv = await checking; serverTts = srv; setServer(srv);
+        if (run.current !== my) return;
+      }
+      if (!srv) { while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); return; }
       setLoadingId(id);
+      for (let k = 0; k < chunks.length; k++) schedule(k);
       let engine0: "gemini" | "neural2" | null = null;
       const a = audio.current ?? (audio.current = new Audio());
       let played = 0;
       for (let i = 0; ; i++) {
-        while (i >= ready.length && !ended && run.current === my) await waitMore();
-        if (run.current !== my || i >= ready.length) break;
+        // máy đọc rảnh mà chưa có đoạn kế: cắt ngay những câu đã viết xong thay vì chờ gom đủ đoạn
+        while (i >= chunks.length && !ended && !capped && run.current === my) { hungry = true; plan(); if (i < chunks.length) break; await waitMore(); }
+        hungry = false;
+        if (run.current !== my || i >= chunks.length) break;
         schedule(i);
-        // chờ đoạn chưa tạo xong: báo "đang lấy giọng" (không để màn hình ghi "đang nói" trong lúc im lặng)
+        // chờ đoạn chưa tạo xong quá 0,6 giây: báo "đang lấy giọng" nhưng GIỮ phụ đề câu vừa đọc (không để bong bóng nhảy lùi)
         let waitingShown = false;
-        const slow = played ? setTimeout(() => { if (run.current === my) { waitingShown = true; setLoadingId(id); setCaption(""); } }, 600) : null;
+        const slow = played ? setTimeout(() => { if (run.current === my) { waitingShown = true; setLoadingId(id); } }, 600) : null;
         let got = await jobs[i];
         if (i === 0 && got) engine0 = got.engine;
         // đoạn đầu ra Neural2 (Gemini lỗi) mà đoạn này là Gemini: tạo lại bằng Neural2 cho cả câu một giọng
-        if (i > 0 && got && engine0 === "neural2" && got.engine !== "neural2") got = await fetchChunk(ready[i], mode, "neural2");
+        if (i > 0 && got && engine0 === "neural2" && got.engine !== "neural2") got = await fetchChunk(chunks[i], mode, "neural2");
         if (slow) clearTimeout(slow);
         if (waitingShown && run.current === my) setLoadingId(null);
         if (run.current !== my) return;
@@ -173,7 +194,7 @@ export function useSpeech() {
           continue; // một đoạn giữa chừng lỗi (sau khi đã thử lại): bỏ qua đoạn đó, đọc tiếp đoạn sau thay vì dừng hẳn
         }
         if (!played) { setLoadingId(null); setSpeakingId(id); }
-        setCaption(stripAudioTags(ready[i]).trim());
+        setCaption(stripAudioTags(chunks[i]).trim());
         played++;
         a.src = got.src;
         a.playbackRate = rateRef.current;
@@ -184,7 +205,8 @@ export function useSpeech() {
         });
         if (!ok || run.current !== my) break;
       }
-      if (run.current === my) { setLoadingId(null); setSpeakingId(null); setCaption(""); }
+      // đọc xong: giữ câu cuối trong bong bóng (dừng / hỏi câu mới mới xóa)
+      if (run.current === my) { setLoadingId(null); setSpeakingId(null); }
     })();
     return { push: (t: string) => update(t, false), end: (t: string) => update(t, true) };
   }, [stop, speakBrowser]);

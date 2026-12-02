@@ -13,6 +13,13 @@ export async function getMe(): Promise<Me | null> {
   return { id: data.user.id, email: data.user.email ?? "", full_name: p?.full_name ?? "", role: (p?.role ?? "student") as Role };
 }
 
+/** Chỉ mã người dùng đã đăng nhập (route API gọi nhiều lần như Ngưu AI, giọng đọc): bỏ bước đọc hồ sơ cho nhanh. */
+export async function getUserId(): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  return data.user?.id ?? null;
+}
+
 export async function requireMe(next = "/dashboard"): Promise<Me> {
   const me = await getMe();
   if (!me) redirect(`/dang-nhap?next=${encodeURIComponent(next)}`);

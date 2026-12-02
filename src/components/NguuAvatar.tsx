@@ -22,28 +22,37 @@ const SPEAKING: Record<TutorMode, Clip[]> = { roast: ["roast", "shock", "facepal
 export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reaction, sound = false, speaking = false, className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; reaction?: NguuReaction | null; sound?: boolean; speaking?: boolean; className?: string }) {
   const want: Clip = state === "thinking" ? "thinking" : state === "talking" ? (reaction ?? (mode === "roast" ? "roast" : "explain")) : "idle";
   const [clip, setClip] = useState<Clip>(want);
+  // các video đã dùng được GIỮ LẠI (chồng lên nhau); đổi biểu cảm = đổi video hiện, không dựng lại thẻ video
+  // (trước đây key={clip} làm mỗi lần đổi phải tải + giải mã lại → chớp ảnh poster). Video mới chỉ hiện khi đã phát được.
+  const [loaded, setLoaded] = useState<Clip[]>([want]);
+  const [shown, setShown] = useState<Clip>(want);
   const [still, setStill] = useState(size < 40);
-  const ref = useRef<HTMLVideoElement>(null);
+  const refs = useRef<Partial<Record<Clip, HTMLVideoElement | null>>>({});
   const turn = useRef(0);
+  const restart = (c: Clip) => { const v = refs.current[c]; if (v) { v.currentTime = 0; v.play().catch(() => {}); } };
   const next = () => {
     if (!speaking) { setClip("idle"); return; }
     const list = SPEAKING[mode];
     turn.current = (turn.current + 1) % list.length;
     const c = list[turn.current];
-    if (c === clip) { const v = ref.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } } else setClip(c);
+    if (c === clip) restart(c); else setClip(c);
   };
   useEffect(() => { setClip(want); }, [want]);
+  useEffect(() => { setLoaded((l) => (l.includes(clip) ? l : [...l, clip])); }, [clip]);
   useEffect(() => {
     if (size >= 40 && window.matchMedia("(prefers-reduced-motion: reduce)").matches) setStill(true);
   }, [size]);
   // video phản ứng có tiếng khi bật loa; trình duyệt chặn tự phát có tiếng thì phát không tiếng
   const audible = sound && !LOOP.includes(clip);
   useEffect(() => {
-    const v = ref.current;
+    const v = refs.current[clip];
     if (!v) return;
     v.muted = !audible;
+    if (!LOOP.includes(clip)) v.currentTime = 0;
     v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
-  }, [clip, audible]);
+    // video khác dừng lại (video đang hiện dừng sau khi video mới đã lên hình)
+    for (const [c, o] of Object.entries(refs.current)) if (c !== clip && c !== shown && o) o.pause();
+  }, [clip, audible, loaded.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const motion = state === "talking" ? "nguu-talk" : state === "thinking" ? "nguu-think" : "nguu-breathe";
   const ring = mode === "roast" ? "nguu-heat" : "ring-2 ring-amber-300/70";
@@ -64,20 +73,22 @@ export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reacti
         </span>
       ) : (
         <span className={`relative block h-full w-full overflow-hidden rounded-full bg-white ${ring}`}>
-          <video
-            ref={ref}
-            key={clip}
-            src={`/nguu/v/${clip}.mp4`}
-            poster="/nguu/v/poster.webp"
-            muted={!audible}
-            playsInline
-            autoPlay
-            preload="auto"
-            loop={LOOP.includes(clip)}
-            onEnded={next}
-            onError={() => setStill(true)}
-            className="h-full w-full object-cover"
-          />
+          {loaded.map((c) => (
+            <video
+              key={c}
+              ref={(el) => { refs.current[c] = el; }}
+              src={`/nguu/v/${c}.mp4`}
+              poster={c === loaded[0] ? "/nguu/v/poster.webp" : undefined}
+              muted
+              playsInline
+              preload="auto"
+              loop={LOOP.includes(c)}
+              onPlaying={() => { if (c === clip) { setShown(c); for (const [k, o] of Object.entries(refs.current)) if (k !== c && o) o.pause(); } }}
+              onEnded={c === clip ? next : undefined}
+              onError={() => { if (c === loaded[0]) setStill(true); }}
+              className={`absolute inset-0 h-full w-full object-cover ${c === shown ? "opacity-100" : "opacity-0"}`}
+            />
+          ))}
         </span>
       )}
       {state === "thinking" && size >= 40 && (

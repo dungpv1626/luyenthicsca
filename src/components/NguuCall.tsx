@@ -58,13 +58,14 @@ export function NguuCall(p: {
   // → chữ Ngưu AI đang viết (hiện dần, tự cuộn xuống, không nhảy câu) → câu đang đọc.
   const [label, bubble] = mic.listening ? ["Bạn đang nói", mic.heard ? `“${mic.heard}”` : "Cứ nói thoải mái, ngừng 2–3 giây là mình gửi"]
     : p.caption ? ["Ngưu AI", p.caption]
-    : live ? ["Ngưu AI đang trả lời", speakable(live).replace(/\n+/g, " ")]
+    // chưa có tiếng: chỉ hiện CÂU ĐẦU đang viết (đúng câu sắp được đọc), không hiện cả đoạn rồi nhảy lùi về câu đầu khi bắt đầu đọc
+    : live ? ["Ngưu AI đang trả lời", firstSentence(live)]
     : p.pending && asked ? ["Bạn hỏi", `“${asked}”`]
     : p.pending ? ["Ngưu AI", roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…"]
     : p.loading && p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
     : p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
     : ["Ngưu AI", roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé."];
-  const status = mic.listening ? "Đang nghe bạn nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : p.speaking ? "Đang nói…" : "Sẵn sàng";
+  const status = mic.listening ? "Đang nghe bạn nói…" : p.speaking ? "Đang nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : "Sẵn sàng";
 
   // chữ đang chảy: bong bóng tự cuộn xuống dòng mới nhất
   useEffect(() => { const el = bubbleRef.current; if (el && label === "Ngưu AI đang trả lời") el.scrollTop = el.scrollHeight; }, [bubble, label]);

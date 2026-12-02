@@ -2,7 +2,7 @@ import { adminDb } from "./supabase/admin";
 import { todayVN } from "./plan";
 import { getAccess } from "./entitlement";
 import { planDef } from "./plans";
-import { needsCare, systemPrompt, type TutorMode } from "./tutor-persona";
+import { needsCare, personaCore, personaTail, type TutorMode } from "./tutor-persona";
 import { tutorModeOf, tutorProfileText } from "./tutor-context";
 
 /**
@@ -63,9 +63,13 @@ Ví dụ giọng (biến tấu, đừng chép):
 - Học sinh: "Đạo hàm của x bình phương là gì?" → "[scoffs] Hả? Câu này mà cũng gọi tao dậy à? Lớp 11 người ta đọc thuộc rồi đấy. Đạo hàm của x bình phương là 2x, vì hạ số mũ xuống làm hệ số rồi trừ số mũ đi một. Giờ tự làm x mũ ba đi, sai là tao cho chăn bò."
 - Học sinh: "Em không hiểu gia tốc." → "[sigh] Trời đất ơi, gia tốc mà không hiểu thì thi kiểu gì? Nghe cho kỹ này: gia tốc là vận tốc thay đổi nhanh hay chậm mỗi giây, a bằng độ thay đổi vận tốc chia thời gian. Xe đang 10 lên 20 mét trên giây trong 5 giây thì a bằng 2. Hiểu chưa? Chưa hiểu thì hỏi lại, đừng có gật gù giả vờ."`;
 
+/** Lời dặn hệ thống dạng khối: khối đầu cố định theo chế độ có cache_control (nhớ đệm 5 phút), khối sau riêng từng lượt. */
+export type SystemBlocks = { type: "text"; text: string; cache_control?: { type: "ephemeral" } }[];
+const blocks = (core: string, tail: string): SystemBlocks => [{ type: "text", text: core, cache_control: { type: "ephemeral" } }, { type: "text", text: tail }];
+
 export type Prepared =
   | { ok: false; error: string; left?: number; limit?: number }
-  | { ok: true; system: string; fallbackSystem: string; messages: ChatMsg[]; model: string; maxTokens: number; mode: TutorMode; care: boolean; left: number; limit: number; reaction: () => Reaction };
+  | { ok: true; system: SystemBlocks; fallbackSystem: SystemBlocks; messages: ChatMsg[]; model: string; maxTokens: number; mode: TutorMode; care: boolean; left: number; limit: number; reaction: () => Reaction };
 
 export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { attemptId: string; questionId: string } | null, voice = false): Promise<Prepared> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Gia sư AI chưa được cấu hình." };
@@ -74,31 +78,38 @@ export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { at
   if (!clean.length || clean[clean.length - 1].role !== "user") return { ok: false, error: "Câu hỏi trống." };
 
   const db = adminDb(), day = todayVN();
+  // đọc chế độ, hồ sơ, câu đang xét SONG SONG với kiểm tra gói + giữ lượt (trước đây nối tiếp nhau, thêm 3–4 lượt gọi DB trước chữ đầu tiên)
+  const extras = Promise.all([
+    tutorModeOf(userId),
+    tutorProfileText(userId).catch(() => "- (Chưa đọc được hồ sơ học viên.)"),
+    ctx?.attemptId && ctx.questionId
+      ? Promise.all([
+          db.from("attempts").select("answers, submitted_at, question_ids").eq("id", ctx.attemptId).eq("user_id", userId).single().then((r) => r.data),
+          db.from("questions").select("body, options, correct_answer, explanation, topic").eq("id", ctx.questionId).single().then((r) => r.data),
+        ])
+      : Promise.resolve([null, null] as const),
+  ]);
+  extras.catch(() => {}); // hết lượt thì trả về sớm, không để lỗi không ai bắt
   const { plan, tutorPerDay: limit } = await getAccess(userId);
   let used: number | null;
   try { used = await reserveTurn(db, userId, day, limit); } catch { return { ok: false, error: "Gia sư AI đang bận, vui lòng thử lại." }; }
   if (used === null) return { ok: false, error: limitMsg(limit, planDef(plan).name), left: 0, limit };
 
   let context = "", correct: boolean | null = null;
-  const [{ mode }, profile, att] = await Promise.all([
-    tutorModeOf(userId),
-    tutorProfileText(userId).catch(() => "- (Chưa đọc được hồ sơ học viên.)"),
-    ctx?.attemptId && ctx.questionId ? db.from("attempts").select("answers, submitted_at, question_ids").eq("id", ctx.attemptId).eq("user_id", userId).single().then((r) => r.data) : Promise.resolve(null),
-  ]);
-  if (ctx && att?.submitted_at && (att.question_ids as string[]).includes(ctx.questionId)) {
-    const { data: q } = await db.from("questions").select("body, options, correct_answer, explanation, topic").eq("id", ctx.questionId).single();
-    if (q) {
-      correct = (att.answers as Record<string, string>)[ctx.questionId] === q.correct_answer;
-      context = `\n\nCâu hỏi đang xét (chủ đề ${q.topic}):\n${q.body}\n${Object.entries(q.options as Record<string, string>).map(([k, v]) => `${k}. ${v}`).join("\n")}\nĐáp án đúng: ${q.correct_answer}\nGiải thích có sẵn: ${q.explanation || "(không có)"}\nHọc sinh đã chọn: ${(att.answers as Record<string, string>)[ctx.questionId] ?? "(bỏ trống)"}`;
-    }
+  let mode: TutorMode, profile: string, att, q;
+  try { [{ mode }, profile, [att, q]] = await extras; } catch { await refundTurn(userId); return { ok: false, error: "Gia sư AI đang bận, vui lòng thử lại." }; }
+  // câu đang xét chỉ dùng khi bài làm đã nộp và có câu đó (không lộ đáp án lúc đang thi)
+  if (ctx && q && att?.submitted_at && (att.question_ids as string[]).includes(ctx.questionId)) {
+    correct = (att.answers as Record<string, string>)[ctx.questionId] === q.correct_answer;
+    context = `\n\nCâu hỏi đang xét (chủ đề ${q.topic}):\n${q.body}\n${Object.entries(q.options as Record<string, string>).map(([k, v]) => `${k}. ${v}`).join("\n")}\nĐáp án đúng: ${q.correct_answer}\nGiải thích có sẵn: ${q.explanation || "(không có)"}\nHọc sinh đã chọn: ${(att.answers as Record<string, string>)[ctx.questionId] ?? "(bỏ trống)"}`;
   }
   // chế độ lấy từ máy chủ (không tin trình duyệt); tin nhắn có dấu hiệu cần quan tâm thì lượt này nghiêm túc
   const care = mode === "roast" && needsCare(clean[clean.length - 1].content);
   return {
     ok: true, mode, care, limit, left: limit - used - 1,
-    system: systemPrompt(mode, profile, care) + context + (voice ? VOICE + (mode === "roast" && !care ? VOICE_ROAST : "") : ""),
+    system: blocks(personaCore(care ? "serious" : mode) + (voice ? VOICE + (mode === "roast" && !care ? VOICE_ROAST : "") : ""), personaTail(mode, profile, care) + context),
     // dùng khi lượt Bố Đời trả về rỗng (mô hình từ chối giọng cà khịa với câu hỏi đó): hỏi lại một lần ở chế độ nghiêm túc
-    fallbackSystem: systemPrompt("serious", profile, false) + context + (voice ? VOICE : ""),
+    fallbackSystem: blocks(personaCore("serious") + (voice ? VOICE : ""), personaTail("serious", profile) + context),
     messages: clean,
     // màn hình gọi ở chế độ Nghiêm túc dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5); chế độ Bố Đời luôn dùng
     // model chính vì model nhỏ làm mất độ xéo xắt, lời lẽ nhạt (người dùng nhận xét 02/12/2026)
