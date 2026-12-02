@@ -12,12 +12,12 @@ type Clip = "idle" | "thinking" | NguuReaction;
 const LOOP: Clip[] = ["idle", "thinking"];
 
 /**
- * Ngưu AI: avatar video (public/nguu/v/*.mp4, cắt vuông 384px, không tiếng) theo trạng thái:
+ * Ngưu AI: avatar video (public/nguu/v/*.mp4, cắt vuông 384px; idle và thinking không tiếng, video phản ứng có tiếng khi bật loa) theo trạng thái:
  * chờ = idle (lặp), đang nghĩ = thinking (lặp), vừa trả lời = phản ứng một lần (explain / roast / facepalm / proud / shock) rồi về idle.
  * Cỡ nhỏ (< 40px, ví dụ cạnh từng tin nhắn) và khi người dùng bật giảm chuyển động thì dùng ảnh tĩnh + hiệu ứng CSS cho nhẹ.
  * Chế độ Bố Đời có viền bốc hỏa.
  */
-export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reaction, className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; reaction?: NguuReaction | null; className?: string }) {
+export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reaction, sound = false, className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; reaction?: NguuReaction | null; sound?: boolean; className?: string }) {
   const want: Clip = state === "thinking" ? "thinking" : state === "talking" ? (reaction ?? (mode === "roast" ? "roast" : "explain")) : "idle";
   const [clip, setClip] = useState<Clip>(want);
   const [still, setStill] = useState(size < 40);
@@ -26,7 +26,14 @@ export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reacti
   useEffect(() => {
     if (size >= 40 && window.matchMedia("(prefers-reduced-motion: reduce)").matches) setStill(true);
   }, [size]);
-  useEffect(() => { ref.current?.play().catch(() => {}); }, [clip]);
+  // video phản ứng có tiếng khi bật loa; trình duyệt chặn tự phát có tiếng thì phát không tiếng
+  const audible = sound && !LOOP.includes(clip);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = !audible;
+    v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+  }, [clip, audible]);
 
   const motion = state === "talking" ? "nguu-talk" : state === "thinking" ? "nguu-think" : "nguu-breathe";
   const ring = mode === "roast" ? "nguu-heat" : "ring-2 ring-amber-300/70";
@@ -52,7 +59,7 @@ export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reacti
             key={clip}
             src={`/nguu/v/${clip}.mp4`}
             poster="/nguu/v/poster.webp"
-            muted
+            muted={!audible}
             playsInline
             autoPlay
             preload="auto"

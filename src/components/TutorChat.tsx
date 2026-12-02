@@ -65,6 +65,10 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
   const [asking, setAsking] = useState(false); // đang hiện hộp xác nhận Bố Đời
   const [talking, setTalking] = useState(false);
   const [reaction, setReaction] = useState<NguuReaction | null>(null);
+  // loa của Ngưu AI (mặc định bật, nhớ theo trình duyệt)
+  const [sound, setSound] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem("nguu-sound") === "off") setSound(false); } catch {} }, []);
+  const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("nguu-sound", v ? "on" : "off"); } catch {} };
   const t = useTutor();
   const out = t?.left === 0;
   const mode: TutorMode = t?.mode ?? "serious";
@@ -101,11 +105,13 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     <div className={`flex flex-col ${dock ? "min-h-0 flex-1" : compact ? "" : "card !p-0 overflow-hidden"}`}>
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>
-        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} />
+        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} sound={sound} />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="text-sm font-extrabold">Ngưu AI <span className={`text-xs font-bold ${roast ? "text-red-600" : "text-muted"}`}>· {MODES[mode].title}</span></p>
           <p className="truncate text-[11px] text-muted">{pending ? (roast ? "Đang soạn bài chửi… à nhầm, bài giảng" : "Đang suy nghĩ…") : MODES[mode].desc}</p>
         </div>
+        <button type="button" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? "Tắt tiếng Ngưu AI" : "Bật tiếng Ngưu AI"} title={sound ? "Tắt tiếng" : "Bật tiếng"}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base hover:bg-slate-100"><span aria-hidden="true">{sound ? "🔊" : "🔇"}</span></button>
         <div role="radiogroup" aria-label="Chế độ Ngưu AI" className="flex shrink-0 rounded-full bg-slate-100 p-0.5 text-xs font-bold">
           {(Object.keys(MODES) as TutorMode[]).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={mode === m} disabled={!t || switching} onClick={() => choose(m)} title={MODES[m].title}
