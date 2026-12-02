@@ -65,7 +65,7 @@ Ví dụ giọng (biến tấu, đừng chép):
 
 export type Prepared =
   | { ok: false; error: string; left?: number; limit?: number }
-  | { ok: true; system: string; messages: ChatMsg[]; model: string; maxTokens: number; mode: TutorMode; care: boolean; left: number; limit: number; reaction: () => Reaction };
+  | { ok: true; system: string; fallbackSystem: string; messages: ChatMsg[]; model: string; maxTokens: number; mode: TutorMode; care: boolean; left: number; limit: number; reaction: () => Reaction };
 
 export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { attemptId: string; questionId: string } | null, voice = false): Promise<Prepared> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Gia sư AI chưa được cấu hình." };
@@ -97,6 +97,8 @@ export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { at
   return {
     ok: true, mode, care, limit, left: limit - used - 1,
     system: systemPrompt(mode, profile, care) + context + (voice ? VOICE + (mode === "roast" && !care ? VOICE_ROAST : "") : ""),
+    // dùng khi lượt Bố Đời trả về rỗng (mô hình từ chối giọng cà khịa với câu hỏi đó): hỏi lại một lần ở chế độ nghiêm túc
+    fallbackSystem: systemPrompt("serious", profile, false) + context + (voice ? VOICE : ""),
     messages: clean,
     // màn hình gọi ở chế độ Nghiêm túc dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5); chế độ Bố Đời luôn dùng
     // model chính vì model nhỏ làm mất độ xéo xắt, lời lẽ nhạt (người dùng nhận xét 02/12/2026)

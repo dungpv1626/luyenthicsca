@@ -27,6 +27,23 @@ export async function POST(req: Request) {
         }
         const final = await s.finalMessage();
         await logTutorSpend(p.model, p.mode, final.usage?.input_tokens ?? 0, final.usage?.output_tokens ?? 0);
+        if (!text.trim()) {
+          // trả về rỗng (thường là mô hình từ chối giọng cà khịa với câu hỏi này): ghi lý do, hỏi lại một lần ở chế độ nghiêm túc
+          console.warn("tutor empty reply:", final.stop_reason, JSON.stringify(final.content.map((c) => c.type)), p.mode);
+          const s2 = anthropic().messages.stream({ model: p.model, max_tokens: p.maxTokens, system: p.fallbackSystem, messages: p.messages });
+          for await (const ev of s2) {
+            if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { text += ev.delta.text; controller.enqueue(enc.encode(ev.delta.text)); }
+          }
+          const f2 = await s2.finalMessage();
+          await logTutorSpend(p.model, "serious", f2.usage?.input_tokens ?? 0, f2.usage?.output_tokens ?? 0);
+          if (!text.trim()) console.warn("tutor empty reply again:", f2.stop_reason);
+        }
+        if (!text.trim()) {
+          // vẫn rỗng: không tính lượt, báo hỏi cách khác (thay vì câu "xin lỗi" chung chung)
+          await refundTurn(me.id);
+          controller.enqueue(enc.encode("\u0000" + JSON.stringify({ error: "Ngưu AI chưa trả lời được câu này, bạn thử hỏi theo cách khác nhé (lượt này không bị tính).", left: p.left + 1, limit: p.limit })));
+          return;
+        }
         controller.enqueue(enc.encode("\u0000" + JSON.stringify({ left: p.left, limit: p.limit, mode: p.mode, calmed: p.care, reaction: p.reaction(), empty: !text.trim() })));
       } catch (e) {
         console.error("tutor stream failed:", e, String(e).includes("401") ? `khóa: ${keyHint()}` : "");
