@@ -42,7 +42,7 @@ Full check before committing: `npm run typecheck && npm test && npm run build`.
 
 ## Trạng thái dự án (cập nhật 01/12/2026)
 
-Nhánh làm việc và triển khai: `claude/serene-turing-cvhqs0` (cũng là nhánh chính). Commit đã triển khai gần nhất: `d0d1d29` (Cloudflare version `dceccb18`). Migration đã chạy trên DB thật: tới **0024**. Job GitHub Actions có thể đẩy commit lên nhánh chính, nên `git pull` trước khi commit.
+Nhánh làm việc và triển khai: `claude/serene-turing-cvhqs0` (cũng là nhánh chính). Commit đã triển khai gần nhất: `05133d8` (Cloudflare version `4601e32d`). Migration đã chạy trên DB thật: tới **0025** (02/12/2026). Job GitHub Actions có thể đẩy commit lên nhánh chính, nên `git pull` trước khi commit.
 
 ### Đã hoàn thành và đang chạy trên luyenthicsca.edu.vn
 - **Nhân viên tách khỏi giao diện học viên:** nhân viên vào thẳng `/admin`, học viên dùng `requireStudent` (`src/lib/auth.ts`), đổi mật khẩu nhân viên ở `/admin/doi-mat-khau`. Giáo viên chỉ làm môn được gán (`profiles.review_subjects`, `src/lib/reviewer.ts`).

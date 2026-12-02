@@ -1,32 +1,70 @@
+"use client";
 /* eslint-disable @next/next/no-img-element */
+import { useEffect, useRef, useState } from "react";
 import type { TutorMode } from "@/lib/tutor-persona";
 
 export type NguuState = "idle" | "thinking" | "talking";
+/** Phản ứng một lần sau câu trả lời (máy chủ chọn theo đúng/sai của câu đang xét, xem askTutor). */
+export type NguuReaction = "explain" | "roast" | "facepalm" | "proud" | "shock";
+type Clip = "idle" | "thinking" | NguuReaction;
+
+/** Video lặp liên tục; các video còn lại phát một lần rồi về idle. */
+const LOOP: Clip[] = ["idle", "thinking"];
 
 /**
- * Ngưu AI chuyển động bằng CSS trên ảnh tĩnh (public/nguu): thở nhẹ khi chờ, nghiêng đầu khi đang nghĩ,
- * gật gù khi vừa trả lời, kính lóe sáng định kỳ; chế độ Bố Đời có viền bốc hỏa và hơi nóng bốc lên.
- * Sau này có video biểu cảm thì thay phần <img> bằng <video> theo `state`, giữ nguyên chỗ dùng.
+ * Ngưu AI: avatar video (public/nguu/v/*.mp4, cắt vuông 384px, không tiếng) theo trạng thái:
+ * chờ = idle (lặp), đang nghĩ = thinking (lặp), vừa trả lời = phản ứng một lần (explain / roast / facepalm / proud / shock) rồi về idle.
+ * Cỡ nhỏ (< 40px, ví dụ cạnh từng tin nhắn) và khi người dùng bật giảm chuyển động thì dùng ảnh tĩnh + hiệu ứng CSS cho nhẹ.
+ * Chế độ Bố Đời có viền bốc hỏa.
  */
-export function NguuAvatar({ size = 48, state = "idle", mode = "serious", className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; className?: string }) {
+export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reaction, className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; reaction?: NguuReaction | null; className?: string }) {
+  const want: Clip = state === "thinking" ? "thinking" : state === "talking" ? (reaction ?? (mode === "roast" ? "roast" : "explain")) : "idle";
+  const [clip, setClip] = useState<Clip>(want);
+  const [still, setStill] = useState(size < 40);
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => { setClip(want); }, [want]);
+  useEffect(() => {
+    if (size >= 40 && window.matchMedia("(prefers-reduced-motion: reduce)").matches) setStill(true);
+  }, [size]);
+  useEffect(() => { ref.current?.play().catch(() => {}); }, [clip]);
+
   const motion = state === "talking" ? "nguu-talk" : state === "thinking" ? "nguu-think" : "nguu-breathe";
-  const src = size > 64 ? "/nguu/avatar.webp" : "/nguu/avatar-sm.webp";
+  const ring = mode === "roast" ? "nguu-heat" : "ring-2 ring-amber-300/70";
   return (
     <span className={`relative inline-block shrink-0 ${className}`} style={{ width: size, height: size }} aria-hidden="true">
       {mode === "roast" && size >= 40 && (
         <>
-          <span className="nguu-steam absolute -top-1 left-[22%]" style={{ fontSize: size * 0.22 }}>💢</span>
-          <span className="nguu-steam absolute -top-1 right-[18%]" style={{ fontSize: size * 0.18, animationDelay: ".7s" }}>🔥</span>
+          <span className="nguu-steam absolute -top-1 left-[18%] z-10" style={{ fontSize: size * 0.2 }}>💢</span>
+          <span className="nguu-steam absolute -top-1 right-[14%] z-10" style={{ fontSize: size * 0.17, animationDelay: ".7s" }}>🔥</span>
         </>
       )}
-      <span className={`block h-full w-full origin-bottom ${motion}`}>
-        <span className={`relative block h-full w-full overflow-hidden rounded-full bg-amber-100 ${mode === "roast" ? "nguu-heat" : "ring-2 ring-amber-300/70"}`}>
-          <img src={src} alt="" width={size} height={size} className="h-full w-full object-cover" draggable={false} />
-          <span className="nguu-glint pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+      {still ? (
+        <span className={`block h-full w-full origin-bottom ${motion}`}>
+          <span className={`relative block h-full w-full overflow-hidden rounded-full bg-amber-100 ${ring}`}>
+            <img src="/nguu/avatar-sm.webp" alt="" width={size} height={size} className="h-full w-full object-cover" draggable={false} />
+            <span className="nguu-glint pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+          </span>
         </span>
-      </span>
-      {state === "thinking" && (
-        <span className="absolute -right-1 -top-1 inline-flex gap-0.5 rounded-full bg-surface px-1.5 py-1 shadow ring-1 ring-slate-200">
+      ) : (
+        <span className={`relative block h-full w-full overflow-hidden rounded-full bg-white ${ring}`}>
+          <video
+            ref={ref}
+            key={clip}
+            src={`/nguu/v/${clip}.mp4`}
+            poster="/nguu/v/poster.webp"
+            muted
+            playsInline
+            autoPlay
+            preload="auto"
+            loop={LOOP.includes(clip)}
+            onEnded={() => setClip("idle")}
+            onError={() => setStill(true)}
+            className="h-full w-full object-cover"
+          />
+        </span>
+      )}
+      {state === "thinking" && size >= 40 && (
+        <span className="absolute -right-1 -top-1 z-10 inline-flex gap-0.5 rounded-full bg-surface px-1.5 py-1 shadow ring-1 ring-slate-200">
           {[0, 1, 2].map((i) => <i key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}
         </span>
       )}

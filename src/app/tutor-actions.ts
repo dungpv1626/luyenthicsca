@@ -74,7 +74,7 @@ export async function setTutorMode(mode: TutorMode, consent = false): Promise<{ 
 }
 
 /** Gia sư AI. Có thể gắn một câu hỏi cụ thể từ bài đã nộp (kiểm tra quyền sở hữu phía server). */
-export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; questionId: string }): Promise<{ reply?: string; error?: string; left?: number; limit?: number; mode?: TutorMode; calmed?: boolean }> {
+export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; questionId: string }): Promise<{ reply?: string; error?: string; left?: number; limit?: number; mode?: TutorMode; calmed?: boolean; reaction?: "explain" | "roast" | "facepalm" | "proud" | "shock" }> {
   const me = await getMe();
   if (!me) return { error: "Vui lòng đăng nhập để hỏi gia sư AI." };
   if (!process.env.ANTHROPIC_API_KEY) return { error: "Gia sư AI chưa được cấu hình." };
@@ -89,10 +89,12 @@ export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; q
   if (used === null) return { error: limitMsg(limit, planDef(plan).name), left: 0, limit };
 
   let context = "";
+  let correct: boolean | null = null; // học viên làm đúng câu đang xét không (để chọn video phản ứng của Ngưu AI)
   if (ctx) {
     const { data: att } = await db.from("attempts").select("answers, submitted_at, question_ids").eq("id", ctx.attemptId).eq("user_id", me.id).single();
     if (att?.submitted_at && (att.question_ids as string[]).includes(ctx.questionId)) {
       const { data: q } = await db.from("questions").select("body, options, correct_answer, explanation, topic").eq("id", ctx.questionId).single();
+      if (q) correct = (att.answers as Record<string, string>)[ctx.questionId] === q.correct_answer;
       if (q) context = `\n\nCâu hỏi đang xét (chủ đề ${q.topic}):\n${q.body}\n${Object.entries(q.options as Record<string, string>).map(([k, v]) => `${k}. ${v}`).join("\n")}\nĐáp án đúng: ${q.correct_answer}\nGiải thích có sẵn: ${q.explanation || "(không có)"}\nHọc sinh đã chọn: ${(att.answers as Record<string, string>)[ctx.questionId] ?? "(bỏ trống)"}`;
     }
   }
@@ -107,7 +109,9 @@ export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; q
     // sổ chi tiêu AI: mỗi lượt hỏi một dòng (xem scripts/ai-ledger.mjs, trang Quản trị → Phân tích)
     const p = price(model), tin = res.usage?.input_tokens ?? 0, tout = res.usage?.output_tokens ?? 0;
     await db.from("ai_spend").insert({ label: mode === "roast" ? "Gia sư AI · Bố Đời" : "Gia sư AI", tokens_in: tin, tokens_out: tout, usd: Number(((tin * p.in + tout * p.out) / 1e6).toFixed(4)) });
-    return { reply: reply || "Xin lỗi, mình chưa trả lời được. Bạn thử diễn đạt lại nhé.", left: limit - used - 1, limit, mode, calmed: care };
+    return { reply: reply || "Xin lỗi, mình chưa trả lời được. Bạn thử diễn đạt lại nhé.", left: limit - used - 1, limit, mode, calmed: care,
+      // video phản ứng: câu đang xét làm đúng → khen; sai → Bố Đời bó tay / nghiêm túc giảng; hỏi tự do ở Bố Đời → cà khịa (thỉnh thoảng sốc)
+      reaction: care ? "explain" : correct === true ? "proud" : correct === false ? (mode === "roast" ? "facepalm" : "explain") : mode === "roast" ? (Math.random() < 0.25 ? "shock" : "roast") : "explain" };
   } catch (e) {
     console.error("tutor failed:", e);
     await refundTurn(db, me.id, day);

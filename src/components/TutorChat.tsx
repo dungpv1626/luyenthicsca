@@ -4,7 +4,7 @@ import { useRef, useState, useTransition, useEffect, useSyncExternalStore } from
 import { askTutor, setTutorMode, tutorStatus, type ChatMsg } from "@/app/tutor-actions";
 import type { TutorMode } from "@/lib/tutor-persona";
 import { Icon } from "./Icon";
-import { NguuAvatar } from "./NguuAvatar";
+import { NguuAvatar, type NguuReaction } from "./NguuAvatar";
 
 /**
  * Trạng thái Ngưu AI dùng chung cho mọi khung chat trên trang (thẻ nổi, trang kết quả có nhiều câu, /gia-su):
@@ -64,6 +64,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false); // đang hiện hộp xác nhận Bố Đời
   const [talking, setTalking] = useState(false);
+  const [reaction, setReaction] = useState<NguuReaction | null>(null);
   const t = useTutor();
   const out = t?.left === 0;
   const mode: TutorMode = t?.mode ?? "serious";
@@ -71,7 +72,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
   const [switching, startSwitch] = useTransition();
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs, pending, asking]);
-  useEffect(() => { if (!talking) return; const id = setTimeout(() => setTalking(false), 2600); return () => clearTimeout(id); }, [talking]);
+  useEffect(() => { if (!talking) return; const id = setTimeout(() => setTalking(false), 5200); /* đủ cho video phản ứng 5 giây */ return () => clearTimeout(id); }, [talking]);
 
   function choose(m: TutorMode) {
     if (!t || m === mode) return;
@@ -87,7 +88,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     setMsgs(next); setText(""); setError(""); setAsking(false);
     start(async () => {
       const r = await askTutor(next, ctx);
-      if (r.reply) { setMsgs([...next, { role: "assistant", content: r.reply }]); setTalking(true); }
+      if (r.reply) { setMsgs([...next, { role: "assistant", content: r.reply }]); setReaction(r.reaction ?? null); setTalking(true); }
       if (r.error) setError(r.error);
       if (typeof r.left === "number") setStore({ left: r.left, limit: r.limit ?? store?.limit ?? r.left });
     });
@@ -100,7 +101,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     <div className={`flex flex-col ${dock ? "min-h-0 flex-1" : compact ? "" : "card !p-0 overflow-hidden"}`}>
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>
-        <NguuAvatar size={compact ? 32 : 40} state={avatarState} mode={mode} />
+        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="text-sm font-extrabold">Ngưu AI <span className={`text-xs font-bold ${roast ? "text-red-600" : "text-muted"}`}>· {MODES[mode].title}</span></p>
           <p className="truncate text-[11px] text-muted">{pending ? (roast ? "Đang soạn bài chửi… à nhầm, bài giảng" : "Đang suy nghĩ…") : MODES[mode].desc}</p>
@@ -118,7 +119,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
       <div className={`space-y-3 overflow-y-auto p-4 ${dock ? "min-h-0 flex-1" : compact ? "max-h-80" : "h-[28rem]"}`}>
         {!msgs.length && !asking && (
           <div className="py-2 text-center text-sm">
-            {!compact && <NguuAvatar size={96} state={avatarState} mode={mode} className="mx-auto mb-2" />}
+            {!compact && <NguuAvatar size={112} state={avatarState} mode={mode} reaction={reaction} className="mx-auto mb-2" />}
             <p className="font-bold text-ink">{ctx ? "Hỏi Ngưu AI về câu này" : roast ? "Hỏi đi, tao nghe." : "Chào bạn, mình là Ngưu AI."}</p>
             <p className="mt-0.5 text-xs text-muted">{ctx ? "Ngưu AI biết đề, đáp án và lựa chọn của bạn." : "Toán, Vật lý, Hóa học, tiếng Trung chuyên ngành. Ngưu AI biết lộ trình và chủ đề yếu của bạn."}</p>
             {!compact && (
