@@ -26,6 +26,8 @@ export function NguuCall(p: {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [history, setHistory] = useState(false);
+  const [asked, setAsked] = useState(""); // câu vừa hỏi, hiện trong bong bóng lúc chờ Ngưu AI nghĩ
+  const ask = (t: string) => { setAsked(t); p.onSend(t); };
   const [handsFree, setHandsFree] = useState(true);
   const wasBusy = useRef(false);
   const histEnd = useRef<HTMLDivElement>(null);
@@ -40,7 +42,7 @@ export function NguuCall(p: {
   useEffect(() => { if (history) histEnd.current?.scrollIntoView({ block: "end" }); }, [history, p.msgs.length, p.pending]);
 
   // Nói chuyện rảnh tay: vào cuộc gọi là nghe luôn; Ngưu AI nói xong thì tự mở micro nghe tiếp (tắt được)
-  const listen = () => { if (!p.out && mic.supported && !mic.listening) { p.onStop(); mic.start((t) => p.onSend(t)); } };
+  const listen = () => { if (!p.out && mic.supported && !mic.listening) { p.onStop(); mic.start(ask); } };
   useEffect(() => { if (mic.supported && handsFree) listen(); }, [mic.supported]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const busy = p.speaking || p.loading || p.pending;
@@ -52,12 +54,16 @@ export function NguuCall(p: {
   // chữ đang chảy về (trả lời chưa xong): hiện câu mới nhất trong bong bóng trong lúc chờ giọng
   const live = p.pending && p.msgs.at(-1)?.role === "assistant" ? p.msgs.at(-1)!.content : "";
   const lastSentence = (s: string) => speakable(s).replace(/\n+/g, " ").split(/(?<=[.!?…])\s/).filter(Boolean).slice(-2).join(" ").slice(-240);
-  const bubble = mic.listening ? (mic.heard ? `“${mic.heard}”` : "Đang nghe… cứ nói thoải mái, ngừng 2–3 giây là mình gửi")
-    : p.caption ? p.caption
-    : live ? lastSentence(live)
-    : p.pending ? (roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…")
-    : p.loading ? "Đang lấy giọng…"
-    : (p.lastReply ? firstSentence(p.lastReply) : roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé.");
+  // Bong bóng có nhãn ai đang nói + nội dung, đi theo đúng thứ tự một lượt: bạn nói → bạn đã hỏi (chờ Ngưu AI nghĩ)
+  // → chữ Ngưu AI đang viết → câu đang đọc. Không nhảy về câu trả lời cũ trong lúc chuyển bước, không lặp chữ của dòng trạng thái.
+  const [label, bubble] = mic.listening ? ["Bạn đang nói", mic.heard ? `“${mic.heard}”` : "Cứ nói thoải mái, ngừng 2–3 giây là mình gửi"]
+    : p.caption ? ["Ngưu AI", p.caption]
+    : live ? ["Ngưu AI", lastSentence(live)]
+    : p.pending && asked ? ["Bạn hỏi", `“${asked}”`]
+    : p.pending ? ["Ngưu AI", roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…"]
+    : p.loading && p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
+    : p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
+    : ["Ngưu AI", roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé."];
   const status = mic.listening ? "Đang nghe bạn nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : p.speaking ? "Đang nói…" : "Sẵn sàng";
 
   const talk = () => { if (p.out) return; if (mic.listening) mic.stop(); else listen(); };
@@ -117,6 +123,7 @@ export function NguuCall(p: {
             {/* bong bóng chat: câu đang đọc / câu đang nghe; dài thì cuộn trong bong bóng */}
             <div aria-live="polite" className="relative mt-4 w-full max-w-md rounded-3xl bg-white px-5 py-4 text-slate-900 shadow-2xl">
               <span aria-hidden="true" className="absolute -top-2 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 bg-white" />
+              <p className="relative mb-1 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
               <p className={`relative max-h-36 overflow-y-auto whitespace-pre-line break-words text-[15px] font-semibold leading-relaxed [scrollbar-width:thin] ${bubble.length > 90 ? "text-left" : "text-center"}`}>{bubble}</p>
             </div>
           </div>
@@ -127,7 +134,7 @@ export function NguuCall(p: {
       {/* dưới */}
       <footer className="relative mx-auto flex w-full max-w-xl flex-col items-center gap-3 px-4 pb-6 pt-2">
         {typing && (
-          <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { p.onSend(text.trim()); setText(""); } }} className="flex w-full max-w-md items-center gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { ask(text.trim()); setText(""); } }} className="flex w-full max-w-md items-center gap-2">
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} disabled={p.out} autoFocus placeholder={p.out ? "Đã hết lượt hỏi hôm nay" : "Gõ câu hỏi…"} aria-label="Câu hỏi cho Ngưu AI" className="input !rounded-full !bg-white !text-slate-900" />
             <button disabled={p.out || !text.trim()} aria-label="Gửi" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-slate-900 disabled:opacity-50"><Icon name="send" className="h-4 w-4" /></button>
           </form>

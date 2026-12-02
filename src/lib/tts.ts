@@ -14,7 +14,7 @@ import { googleAccessToken, serviceAccount } from "./google-auth";
  * mỗi học viên tối đa DAILY_CHARS ký tự/ngày (đếm trong bộ nhớ Worker, gần đúng);
  * kết quả nhớ trong bộ nhớ Worker để đọc lại cùng câu không tốn tiền lần nữa. Chi phí ước tính ghi vào ai_spend.
  */
-const MAX_CHARS = 600, DAILY_CHARS = 30000;
+const MAX_CHARS = 600, DAILY_CHARS = 40000;
 const VOICES: Record<TutorMode, { name: string; rate: number; pitch: number }> = {
   roast: { name: "vi-VN-Neural2-D", rate: 1.12, pitch: -3 },
   serious: { name: "vi-VN-Neural2-A", rate: 1.0, pitch: 0 },

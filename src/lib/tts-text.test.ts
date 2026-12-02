@@ -46,7 +46,8 @@ test("ký hiệu cảm xúc: ẩn khi hiển thị và khi đọc Neural2, giữ
 test("ttsPlan: đoạn đầu ngắn để có tiếng sớm, tổng không quá giới hạn", () => {
   const md = "Ơ kìa! Não mày đi du lịch à? " + "Bước giải tiếp theo rất dài nhé. ".repeat(80);
   const plan = ttsPlan(md, 1500);
-  assert.ok(plan[0].length <= 160);
+  assert.ok(plan[0].length <= 150);
+  assert.ok(plan[1].length <= 225, "đoạn 2 ngắn để kịp tạo");
   assert.ok(plan.length >= 3);
   assert.ok(plan.join(" ").length <= 1500 + plan.length);
 });

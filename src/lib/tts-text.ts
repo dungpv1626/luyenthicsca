@@ -98,7 +98,7 @@ export function speechSegments(md: string, maxChars = 1500): { segments: SpeechC
  * Chia câu trả lời thành các đoạn gửi giọng Gemini: đoạn đầu ngắn (1–2 câu) để có tiếng sớm, các đoạn sau dài hơn
  * (tạo song song, phát nối tiếp). Tổng tối đa `maxChars` ký tự. Giữ ký hiệu cảm xúc.
  */
-export function ttsPlan(md: string, maxChars = 1500, first = 160, rest = 450): string[] {
+export function ttsPlan(md: string, maxChars = 3000, first = 150, rest = 450): string[] {
   const text = speakable(md, true).replace(/\n+/g, " ");
   const sentences = text.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x));
   const out: string[] = [];
@@ -107,7 +107,7 @@ export function ttsPlan(md: string, maxChars = 1500, first = 160, rest = 450): s
     if (total >= maxChars) break;
     sen = sen.slice(0, maxChars - total);
     total += sen.length + 1; // tính cả dấu cách nối câu
-    const limit = out.length === 0 ? first : out.length === 1 ? Math.round((first + rest) / 2) : rest; // đoạn 2 vừa phải để kịp tạo trong lúc đọc đoạn 1
+    const limit = out.length === 0 ? first : out.length === 1 ? Math.round(first * 1.5) : rest; // đoạn 2 ngắn để kịp tạo xong trong lúc đọc đoạn 1 (tránh khoảng lặng)
     if (cur && (cur + " " + sen).length > limit) { out.push(cur); cur = sen; }
     else cur = cur ? cur + " " + sen : sen;
   }

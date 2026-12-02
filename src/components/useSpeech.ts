@@ -133,7 +133,11 @@ export function useSpeech() {
         if (run.current !== my) return;
         if (got && i === 0) engine = got.engine;
         get(i + 1); // tạo trước đoạn kế tiếp trong lúc đọc đoạn này
-        if (!got) { if (!played) { setLoadingId(null); while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); } break; }
+        if (!got) {
+          if (!played) { setLoadingId(null); while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); break; }
+          console.warn("Ngưu AI: bỏ qua đoạn giọng lỗi", i);
+          continue; // một đoạn giữa chừng lỗi (sau khi đã thử lại): bỏ qua đoạn đó, đọc tiếp đoạn sau thay vì dừng hẳn
+        }
         if (!played) { setLoadingId(null); setSpeakingId(id); }
         setCaption(stripAudioTags(ready[i]).trim());
         played++;
