@@ -7,12 +7,8 @@ import { Icon } from "./Icon";
 import { NguuAvatar, type NguuReaction } from "./NguuAvatar";
 import { useSpeech } from "./useSpeech";
 import { NguuCall } from "./NguuCall";
-import { stripAudioTags } from "@/lib/tts-text";
+import { ChatMarkdown } from "./ChatMarkdown";
 
-/** Hiển thị câu trả lời: ẩn ký hiệu cảm xúc [sigh]…, chữ **đậm** thành in đậm. */
-function Rich({ text }: { text: string }) {
-  return <>{stripAudioTags(text).split(/(\*\*[^*\n]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") && p.length > 4 ? <b key={i}>{p.slice(2, -2)}</b> : p))}</>;
-}
 
 /**
  * Trạng thái Ngưu AI dùng chung cho mọi khung chat trên trang (thẻ nổi, trang kết quả có nhiều câu, /gia-su):
@@ -191,8 +187,8 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
         {msgs.map((m, i) => (
           <div key={i} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             {m.role === "assistant" && <NguuAvatar size={28} mode={mode} />}
-            <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "rounded-br-md bg-brand text-white" : roast ? "rounded-bl-md bg-danger-bg text-ink" : "rounded-bl-md bg-slate-100"}`}>
-              {m.role === "assistant" ? <Rich text={m.content} /> : m.content}
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "whitespace-pre-wrap rounded-br-md bg-brand text-white" : roast ? "rounded-bl-md bg-danger-bg text-ink" : "rounded-bl-md bg-slate-100"}`}>
+              {m.role === "assistant" ? <ChatMarkdown text={m.content} /> : m.content}
               {m.role === "assistant" && tts.supported && (
                 <button type="button" onClick={() => (tts.speakingId === i || tts.loadingId === i ? tts.stop() : tts.speak(i, m.content, mode))}
                   className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-brand-text hover:underline">
