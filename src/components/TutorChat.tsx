@@ -144,7 +144,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
       {call && (
         <NguuCall mode={mode} state={avatarState} reaction={reaction} speaking={tts.speakingId !== null} loading={tts.loadingId !== null} pending={pending}
           caption={tts.caption} lastReply={lastReply} error={error} out={!!out} left={t?.left ?? null} limit={t?.limit ?? null}
-          rate={tts.rate} setRate={tts.setRate} onSend={send} onStop={tts.stop} onClose={() => { tts.stop(); setCall(false); }} msgs={msgs} />
+          rate={tts.rate} setRate={tts.setRate} voice={tts.voice} setVoice={tts.setVoice} onSend={send} onStop={tts.stop} onClose={() => { tts.stop(); setCall(false); }} msgs={msgs} />
       )}
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>

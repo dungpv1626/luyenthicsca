@@ -21,6 +21,14 @@ export function useSpeech() {
   /** Đoạn đang đọc (phụ đề cho bong bóng chat ở chế độ Gọi Ngưu AI). */
   const [caption, setCaption] = useState("");
   /** Tốc độ phát (nhớ theo trình duyệt); mặc định 1.25 cho nhanh, Gemini tạo giọng ở tốc độ thường. */
+  /**
+   * Giọng: "fast" = Neural2 (tạo ~1 giây/đoạn, đọc liền mạch, mặc định) | "expressive" = Gemini (xéo xắt, diễn cảm nhưng
+   * tạo 8–16 giây/đoạn nên có lúc ngập ngừng). Nhớ theo trình duyệt.
+   */
+  const [voice, setVoiceState] = useState<"fast" | "expressive">("fast");
+  const voiceRef = useRef<"fast" | "expressive">("fast");
+  useEffect(() => { try { if (localStorage.getItem("nguu-voice") === "expressive") { setVoiceState("expressive"); voiceRef.current = "expressive"; } } catch {} }, []);
+  const setVoice = useCallback((v: "fast" | "expressive") => { setVoiceState(v); voiceRef.current = v; try { localStorage.setItem("nguu-voice", v); } catch {} }, []);
   const [rate, setRateState] = useState(1.25);
   const rateRef = useRef(1.25);
   useEffect(() => { try { const r = Number(localStorage.getItem("nguu-rate")); if (r >= 0.75 && r <= 2) { setRateState(r); rateRef.current = r; } } catch {} }, []);
@@ -113,7 +121,7 @@ export function useSpeech() {
     (async () => {
       if (!serverTts) { while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); return; }
       setLoadingId(id);
-      let engine: "auto" | "gemini" | "neural2" = "auto";
+      let engine: "auto" | "gemini" | "neural2" = voiceRef.current === "fast" ? "neural2" : "auto";
       const jobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] = [];
       const get = (i: number) => {
         if (i >= ready.length) return undefined;
@@ -164,5 +172,5 @@ export function useSpeech() {
   /** Đọc một câu trả lời đã có đủ chữ. */
   const speak = useCallback((id: number, text: string, mode: TutorMode) => { speakLive(id, mode).end(text); }, [speakLive]);
 
-  return { supported: server || browser, speakingId, loadingId, speak, speakLive, stop, caption, rate, setRate };
+  return { supported: server || browser, speakingId, loadingId, speak, speakLive, stop, caption, rate, setRate, voice, setVoice };
 }

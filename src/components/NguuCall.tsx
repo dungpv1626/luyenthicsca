@@ -18,7 +18,7 @@ const RATES = [1, 1.25, 1.5];
 export function NguuCall(p: {
   mode: TutorMode; state: NguuState; reaction: NguuReaction | null; speaking: boolean; loading: boolean; pending: boolean;
   caption: string; lastReply: string; error: string; out: boolean; left: number | null; limit: number | null;
-  rate: number; setRate: (r: number) => void; onSend: (text: string) => void; onStop: () => void; onClose: () => void;
+  rate: number; setRate: (r: number) => void; voice: "fast" | "expressive"; setVoice: (v: "fast" | "expressive") => void; onSend: (text: string) => void; onStop: () => void; onClose: () => void;
   msgs: { role: "user" | "assistant"; content: string }[];
 }) {
   const mic = useListen();
@@ -31,6 +31,7 @@ export function NguuCall(p: {
   const [handsFree, setHandsFree] = useState(true);
   const wasBusy = useRef(false);
   const histEnd = useRef<HTMLDivElement>(null);
+  const bubbleRef = useRef<HTMLParagraphElement>(null);
   const roast = p.mode === "roast";
 
   useEffect(() => { setMounted(true); const o = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = o; }; }, []);
@@ -53,18 +54,20 @@ export function NguuCall(p: {
   const firstSentence = (s: string) => speakable(s).replace(/\n+/g, " ").split(/(?<=[.!?…])\s/)[0]?.slice(0, 240) ?? "";
   // chữ đang chảy về (trả lời chưa xong): hiện câu mới nhất trong bong bóng trong lúc chờ giọng
   const live = p.pending && p.msgs.at(-1)?.role === "assistant" ? p.msgs.at(-1)!.content : "";
-  const lastSentence = (s: string) => speakable(s).replace(/\n+/g, " ").split(/(?<=[.!?…])\s/).filter(Boolean).slice(-2).join(" ").slice(-240);
   // Bong bóng có nhãn ai đang nói + nội dung, đi theo đúng thứ tự một lượt: bạn nói → bạn đã hỏi (chờ Ngưu AI nghĩ)
-  // → chữ Ngưu AI đang viết → câu đang đọc. Không nhảy về câu trả lời cũ trong lúc chuyển bước, không lặp chữ của dòng trạng thái.
+  // → chữ Ngưu AI đang viết (hiện dần, tự cuộn xuống, không nhảy câu) → câu đang đọc.
   const [label, bubble] = mic.listening ? ["Bạn đang nói", mic.heard ? `“${mic.heard}”` : "Cứ nói thoải mái, ngừng 2–3 giây là mình gửi"]
     : p.caption ? ["Ngưu AI", p.caption]
-    : live ? ["Ngưu AI", lastSentence(live)]
+    : live ? ["Ngưu AI đang trả lời", speakable(live).replace(/\n+/g, " ")]
     : p.pending && asked ? ["Bạn hỏi", `“${asked}”`]
     : p.pending ? ["Ngưu AI", roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…"]
     : p.loading && p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
     : p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
     : ["Ngưu AI", roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé."];
   const status = mic.listening ? "Đang nghe bạn nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : p.speaking ? "Đang nói…" : "Sẵn sàng";
+
+  // chữ đang chảy: bong bóng tự cuộn xuống dòng mới nhất
+  useEffect(() => { const el = bubbleRef.current; if (el && label === "Ngưu AI đang trả lời") el.scrollTop = el.scrollHeight; }, [bubble, label]);
 
   const talk = () => { if (p.out) return; if (mic.listening) mic.stop(); else listen(); };
 
@@ -124,7 +127,7 @@ export function NguuCall(p: {
             <div aria-live="polite" className="relative mt-4 w-full max-w-md rounded-3xl bg-white px-5 py-4 text-slate-900 shadow-2xl">
               <span aria-hidden="true" className="absolute -top-2 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 bg-white" />
               <p className="relative mb-1 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-              <p className={`relative max-h-36 overflow-y-auto whitespace-pre-line break-words text-[15px] font-semibold leading-relaxed [scrollbar-width:thin] ${bubble.length > 90 ? "text-left" : "text-center"}`}>{bubble}</p>
+              <p ref={bubbleRef} className={`relative max-h-36 overflow-y-auto whitespace-pre-line break-words text-[15px] font-semibold leading-relaxed [scrollbar-width:thin] ${bubble.length > 90 ? "text-left" : "text-center"}`}>{bubble}</p>
             </div>
           </div>
         )}
@@ -140,6 +143,9 @@ export function NguuCall(p: {
           </form>
         )}
         <div className="flex items-center gap-5">
+          <button type="button" onClick={() => p.setVoice(p.voice === "fast" ? "expressive" : "fast")} aria-label={p.voice === "fast" ? "Giọng nhanh, bấm để đổi sang giọng diễn" : "Giọng diễn, bấm để đổi sang giọng nhanh"}
+            title={p.voice === "fast" ? "Giọng nhanh: đọc liền mạch" : "Giọng diễn: xéo xắt hơn nhưng có lúc ngập ngừng"}
+            className="grid h-12 min-w-12 place-items-center rounded-full bg-white/15 px-2 text-[11px] font-extrabold leading-tight hover:bg-white/25"><span>{p.voice === "fast" ? "⚡" : "🎭"}<br />{p.voice === "fast" ? "Nhanh" : "Diễn"}</span></button>
           <button type="button" onClick={() => p.setRate(RATES[(RATES.indexOf(p.rate) + 1) % RATES.length] ?? 1.25)} aria-label={`Tốc độ đọc ${p.rate}×, bấm để đổi`} className="grid h-12 w-12 place-items-center rounded-full bg-white/15 text-sm font-extrabold hover:bg-white/25">{p.rate}×</button>
           <button type="button" onClick={talk} disabled={p.out || !mic.supported} aria-pressed={mic.listening} aria-label={mic.listening ? "Dừng nghe" : "Bấm để nói câu hỏi"}
             className={`grid h-20 w-20 place-items-center rounded-full shadow-2xl transition disabled:opacity-40 ${mic.listening ? "scale-110 bg-emerald-500" : roast ? "bg-red-500 hover:bg-red-400" : "bg-sky-500 hover:bg-sky-400"}`}>
