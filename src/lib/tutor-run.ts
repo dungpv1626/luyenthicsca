@@ -98,9 +98,9 @@ export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { at
     ok: true, mode, care, limit, left: limit - used - 1,
     system: systemPrompt(mode, profile, care) + context + (voice ? VOICE + (mode === "roast" && !care ? VOICE_ROAST : "") : ""),
     messages: clean,
-    // màn hình gọi (giọng nói) dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5): câu trả lời ngắn kiểu nói chuyện,
-    // chữ đầu tiên đến sớm hơn; khung chat thường giữ model chính để giảng bài kỹ
-    model: voice ? process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5" : process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+    // màn hình gọi ở chế độ Nghiêm túc dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5); chế độ Bố Đời luôn dùng
+    // model chính vì model nhỏ làm mất độ xéo xắt, lời lẽ nhạt (người dùng nhận xét 02/12/2026)
+    model: voice && mode !== "roast" ? process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5" : process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
     maxTokens: voice ? 700 : 1500,
     // video phản ứng: câu đang xét làm đúng → khen; sai → Bố Đời bó tay / nghiêm túc giảng; hỏi tự do ở Bố Đời → cà khịa (thỉnh thoảng sốc)
     reaction: () => care ? "explain" : correct === true ? "proud" : correct === false ? (mode === "roast" ? "facepalm" : "explain") : mode === "roast" ? (Math.random() < 0.25 ? "shock" : "roast") : "explain",

@@ -1,5 +1,5 @@
 import { adminDb } from "./supabase/admin";
-import { sassySsml, speechSegments, stripAudioTags } from "./tts-text";
+import { speechSegments, stripAudioTags } from "./tts-text";
 import { isTutorMode, type TutorMode } from "./tutor-persona";
 import { googleAccessToken, serviceAccount } from "./google-auth";
 
@@ -106,7 +106,7 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
 
   const v = VOICES[mode];
   let engine: "gemini" | "neural2" = engineIn === "neural2" ? "neural2" : "gemini";
-  const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : (mode === "roast" ? synth(sassySsml(s.text), v.name, "vi-VN", v.rate, v.pitch).catch(() => synth(s.text, v.name, "vi-VN", v.rate, v.pitch)) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch))));
+  const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
   const t0 = Date.now();
   try {
     let parts: Uint8Array[];
