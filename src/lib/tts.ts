@@ -22,20 +22,19 @@ const VOICES: Record<TutorMode, { name: string; rate: number; pitch: number }> =
 const ZH_VOICE = "cmn-CN-Wavenet-A";
 /** Gemini-TTS: giọng dựng sẵn và lời dặn giọng điệu (viết tiếng Anh cho mô hình hiểu chắc; nội dung vẫn đọc tiếng Việt). */
 const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
-  // Lời dặn viết bằng tiếng Việt: dặn bằng tiếng Anh thì có đoạn Gemini đọc tiếng Việt theo giọng Anh.
+  // Lời dặn bằng tiếng Anh, ngắn, theo mẫu tài liệu Google ("Say the following in … way"): dặn bằng tiếng Việt thì Gemini
+  // lẫn lời dặn với nội dung và đọc luôn lời dặn. Nói rõ phát âm tiếng Việt miền Bắc để không đọc theo kiểu tiếng Anh.
   roast: {
     voice: "Fenrir",
-    prompt: "Đọc đoạn sau bằng tiếng Việt chuẩn, giọng nam miền Bắc (Hà Nội), phát âm đúng thanh điệu tiếng Việt, không đọc theo kiểu tiếng Anh. "
-      + "Vai: ông anh bố đời, mồm hỗn, đang cà khịa đứa em học dốt: giọng mỉa mai cay nghiệt, trịch thượng, thở dài ngán ngẩm, giả vờ sốc, cười khẩy, "
-      + "nhấn mạnh câu khịa, nhịp nhanh như diễn hài độc thoại, to và rõ chữ. Không hiền, không ngọt. Đến phần giảng bài thì vẫn giữ thái độ bố đời nhưng rõ ràng. "
-      + "Các ký hiệu trong ngoặc vuông như [sigh], [scoffs], [laughs], [gasps], [tsk] là chỉ dẫn diễn xuất: diễn ra (thở dài, cười khẩy…), tuyệt đối không đọc thành chữ.",
+    prompt: "You are a cocky, sarcastic big brother from Hanoi roasting a lazy student. Say the following Vietnamese text in native Northern Vietnamese (Hanoi) pronunciation with correct Vietnamese tones, "
+      + "in a mocking, smug, exasperated way: dramatic sighs, scoffs, mock disbelief, punchy comedic timing, fast and clear.",
   },
   serious: {
     voice: "Sulafat",
-    prompt: "Đọc đoạn sau bằng tiếng Việt chuẩn, giọng nữ miền Bắc (Hà Nội), phát âm đúng thanh điệu tiếng Việt, không đọc theo kiểu tiếng Anh. "
-      + "Vai: cô giáo ấm áp, kiên nhẫn, khích lệ; ngữ điệu tự nhiên, rõ ràng, tốc độ vừa phải.",
+    prompt: "You are a warm, patient tutor from Hanoi. Say the following Vietnamese text in native Northern Vietnamese (Hanoi) pronunciation with correct Vietnamese tones, in a clear, friendly, encouraging way.",
   },
-};const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
+};
+const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
 /** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá Google khi đổi giọng. */
 const USD_PER_M = 16;
 
