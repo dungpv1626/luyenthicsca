@@ -19,6 +19,8 @@ export function TutorDock({ signedIn }: { signedIn: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
 
+  // đóng khung thì dừng giọng đọc
+  useEffect(() => { if (!open && typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }, [open]);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); tab.current?.focus(); } };

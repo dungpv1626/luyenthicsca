@@ -5,6 +5,7 @@ import { askTutor, setTutorMode, tutorStatus, type ChatMsg } from "@/app/tutor-a
 import type { TutorMode } from "@/lib/tutor-persona";
 import { Icon } from "./Icon";
 import { NguuAvatar, type NguuReaction } from "./NguuAvatar";
+import { useSpeech } from "./useSpeech";
 
 /**
  * Trạng thái Ngưu AI dùng chung cho mọi khung chat trên trang (thẻ nổi, trang kết quả có nhiều câu, /gia-su):
@@ -68,7 +69,8 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
   // loa của Ngưu AI (mặc định bật, nhớ theo trình duyệt)
   const [sound, setSound] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("nguu-sound") === "off") setSound(false); } catch {} }, []);
-  const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem("nguu-sound", v ? "on" : "off"); } catch {} };
+  const tts = useSpeech();
+  const toggleSound = () => { const v = !sound; setSound(v); if (!v) tts.stop(); try { localStorage.setItem("nguu-sound", v ? "on" : "off"); } catch {} };
   const t = useTutor();
   const out = t?.left === 0;
   const mode: TutorMode = t?.mode ?? "serious";
@@ -89,23 +91,26 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     const content = raw.trim();
     if (!content || pending || out) return;
     const next = [...msgs, { role: "user" as const, content }];
-    setMsgs(next); setText(""); setError(""); setAsking(false);
+    setMsgs(next); setText(""); setError(""); setAsking(false); tts.stop();
     start(async () => {
       const r = await askTutor(next, ctx);
-      if (r.reply) { setMsgs([...next, { role: "assistant", content: r.reply }]); setReaction(r.reaction ?? null); setTalking(true); }
+      if (r.reply) {
+        setMsgs([...next, { role: "assistant", content: r.reply }]); setReaction(r.reaction ?? null); setTalking(true);
+        if (sound) tts.speak(next.length, r.reply, r.mode ?? mode); // đọc to câu trả lời (id = vị trí tin nhắn)
+      }
       if (r.error) setError(r.error);
       if (typeof r.left === "number") setStore({ left: r.left, limit: r.limit ?? store?.limit ?? r.left });
     });
   }
 
-  const avatarState = pending ? "thinking" : talking ? "talking" : "idle";
+  const avatarState = pending ? "thinking" : talking || tts.speakingId !== null ? "talking" : "idle";
   const roast = mode === "roast";
 
   return (
     <div className={`flex flex-col ${dock ? "min-h-0 flex-1" : compact ? "" : "card !p-0 overflow-hidden"}`}>
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>
-        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} sound={sound} />
+        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} sound={sound && !tts.supported} />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="text-sm font-extrabold">Ngưu AI <span className={`text-xs font-bold ${roast ? "text-red-600" : "text-muted"}`}>· {MODES[mode].title}</span></p>
           <p className="truncate text-[11px] text-muted">{pending ? (roast ? "Đang soạn bài chửi… à nhầm, bài giảng" : "Đang suy nghĩ…") : MODES[mode].desc}</p>
@@ -148,7 +153,15 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
         {msgs.map((m, i) => (
           <div key={i} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             {m.role === "assistant" && <NguuAvatar size={28} mode={mode} />}
-            <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "rounded-br-md bg-brand text-white" : roast ? "rounded-bl-md bg-danger-bg text-ink" : "rounded-bl-md bg-slate-100"}`}>{m.content}</div>
+            <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "rounded-br-md bg-brand text-white" : roast ? "rounded-bl-md bg-danger-bg text-ink" : "rounded-bl-md bg-slate-100"}`}>
+              {m.content}
+              {m.role === "assistant" && tts.supported && (
+                <button type="button" onClick={() => (tts.speakingId === i ? tts.stop() : tts.speak(i, m.content, mode))}
+                  className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-brand-text hover:underline">
+                  <span aria-hidden="true">{tts.speakingId === i ? "⏹" : "▶"}</span>{tts.speakingId === i ? "Dừng đọc" : "Nghe Ngưu AI đọc"}
+                </button>
+              )}
+            </div>
           </div>
         ))}
         {pending && <div className="flex items-end gap-2"><NguuAvatar size={28} state="thinking" mode={mode} /><div className="rounded-2xl rounded-bl-md bg-slate-100 px-4 py-3"><span className="inline-flex gap-1">{[0, 1, 2].map((i) => <i key={i} className="h-2 w-2 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}</span></div></div>}
