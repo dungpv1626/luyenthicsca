@@ -6,7 +6,9 @@ import { isTutorMode, type TutorMode } from "@/lib/tutor-persona";
 
 /**
  * Giọng đọc Ngưu AI bằng Google Cloud Text-to-Speech (khóa API trong secret GOOGLE_TTS_KEY).
- * Bố Đời: giọng nam trầm, nhanh hơn; Nghiêm túc: giọng nữ. Chữ Hán đọc bằng giọng tiếng Trung.
+ * 1) Gemini-TTS (model GOOGLE_TTS_MODEL, mặc định gemini-2.5-flash-tts): điều khiển giọng điệu bằng lời dặn
+ *    (Bố Đời: xéo xắt, mỉa mai, cười khẩy, nhấn nhá; Nghiêm túc: ấm, rõ ràng), đọc cả câu một lần, kể cả chữ Hán.
+ * 2) Gemini-TTS lỗi (chưa được phép, hết hạn mức…) thì dùng giọng Neural2: Bố Đời nam trầm, Nghiêm túc nữ, chữ Hán giọng Trung.
  * Mỗi lần đọc tối đa MAX_CHARS ký tự; mỗi học viên tối đa PER_DAY lần/ngày (đếm trong bộ nhớ Worker, gần đúng);
  * kết quả nhớ trong bộ nhớ Worker để đọc lại cùng câu không tốn tiền lần nữa. Chi phí ước tính ghi vào ai_spend.
  */
@@ -16,6 +18,20 @@ const VOICES: Record<TutorMode, { name: string; rate: number; pitch: number }> =
   serious: { name: "vi-VN-Neural2-A", rate: 1.0, pitch: 0 },
 };
 const ZH_VOICE = "cmn-CN-Wavenet-A";
+/** Gemini-TTS: giọng dựng sẵn và lời dặn giọng điệu (viết tiếng Anh cho mô hình hiểu chắc; nội dung vẫn đọc tiếng Việt). */
+const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
+  roast: {
+    voice: "Fenrir",
+    prompt: "Read this Vietnamese text aloud in Vietnamese as a cocky, sarcastic, know-it-all big brother roasting a lazy student: "
+      + "sassy and mocking, dramatic sighs, exaggerated disbelief, smug little chuckles, punchy rhythm, stress the jabs, "
+      + "fast and energetic but every word clear. Playful teasing, never truly angry. When the explanation starts, stay sassy but clear.",
+  },
+  serious: {
+    voice: "Sulafat",
+    prompt: "Read this Vietnamese text aloud in Vietnamese as a warm, patient, encouraging tutor: clear, friendly, natural intonation, moderate pace.",
+  },
+};
+const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
 /** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá Google khi đổi giọng. */
 const USD_PER_M = 16;
 
@@ -40,6 +56,20 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
   return Uint8Array.from(atob(audioContent), (c) => c.charCodeAt(0));
 }
 
+/** Gemini-TTS qua Cloud Text-to-Speech: một lần cho cả đoạn, có lời dặn giọng điệu. */
+async function synthGemini(text: string, mode: TutorMode): Promise<Uint8Array> {
+  const g = GEMINI[mode];
+  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(ttsKey())}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ input: { text, prompt: g.prompt }, voice: { languageCode: "vi-VN", name: g.voice, model_name: geminiModel() }, audioConfig: { audioEncoding: "MP3" } }),
+  });
+  if (!res.ok) throw new Error(`Gemini TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const { audioContent } = (await res.json()) as { audioContent?: string };
+  if (!audioContent) throw new Error("Gemini TTS: không có audioContent");
+  return Uint8Array.from(atob(audioContent), (c) => c.charCodeAt(0));
+}
+
 export async function speakReply(text: string, modeIn: string): Promise<{ audio?: string; error?: string }> {
   const me = await getMe();
   if (!me) return { error: "Vui lòng đăng nhập." };
@@ -56,8 +86,16 @@ export async function speakReply(text: string, modeIn: string): Promise<{ audio?
   if ((daily.get(dk) ?? 0) >= PER_DAY) return { error: "Hôm nay bạn đã nghe đọc nhiều lần, hãy đọc chữ hoặc quay lại vào ngày mai." };
 
   const v = VOICES[mode];
+  let engine = "Gemini";
   try {
-    const parts = await Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
+    let parts: Uint8Array[];
+    try {
+      parts = [await synthGemini(segments.map((s) => s.text).join(" "), mode)];
+    } catch (e) {
+      console.error("gemini tts failed, dùng Neural2:", e);
+      engine = "Neural2";
+      parts = await Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
+    }
     // các đoạn MP3 cùng định dạng nối liền được thành một tệp
     const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let off = 0; for (const p of parts) { all.set(p, off); off += p.length; }
@@ -66,7 +104,7 @@ export async function speakReply(text: string, modeIn: string): Promise<{ audio?
     if (cache.size > 200) cache.clear();
     cache.set(key, audio);
     daily.set(dk, (daily.get(dk) ?? 0) + 1);
-    await adminDb().from("ai_spend").insert({ label: "Giọng đọc Ngưu AI", tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M) / 1e6).toFixed(4)), estimated: true });
+    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${engine}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M) / 1e6).toFixed(4)), estimated: true });
     return { audio };
   } catch (e) {
     console.error("tts failed:", e);
