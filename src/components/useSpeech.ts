@@ -94,21 +94,30 @@ export function useSpeech() {
     stop();
     const my = run.current;
     if (!serverTts) { speakBrowser(id, text, mode, my); return; }
-    // chia đoạn: đoạn đầu ngắn để có tiếng sớm; tạo song song, phát nối tiếp
+    // chia đoạn: đoạn đầu ngắn để có tiếng sớm, đoạn thứ hai vừa phải để kịp tạo trong lúc đọc đoạn đầu
     const chunks = ttsPlan(text);
     if (!chunks.length) return;
     setLoadingId(id);
-    // đoạn đầu chọn giọng (Gemini, lỗi thì Neural2); các đoạn sau tạo song song với ĐÚNG giọng đó → cả câu một giọng
-    const first = fetchChunk(chunks[0], mode, "auto");
-    let restJobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] | null = null;
-    const jobs: Promise<{ src: string; engine: "gemini" | "neural2" } | null>[] = chunks.map((_, i) => i === 0 ? first : first.then((f) => {
-      restJobs ??= chunks.slice(1).map((c) => fetchChunk(c, mode, f?.engine ?? "neural2"));
-      return f ? restJobs[i - 1] : null;
-    }));
+    // đoạn đầu chọn giọng (Gemini, lỗi thì Neural2); các đoạn sau dùng ĐÚNG giọng đó và tạo GỐI ĐẦU: chỉ tạo trước
+    // đoạn kế tiếp trong lúc đang đọc (gửi dồn cùng lúc thì vượt hạn mức 429 của Google và từng đoạn chậm hơn)
+    let engine: "auto" | "gemini" | "neural2" = "auto";
+    const jobs: (Promise<{ src: string; engine: "gemini" | "neural2" } | null> | undefined)[] = [];
+    const get = (i: number) => {
+      if (i >= chunks.length) return undefined;
+      jobs[i] ??= (async () => {
+        let r = await fetchChunk(chunks[i], mode, engine);
+        if (!r && i > 0) r = await fetchChunk(chunks[i], mode, engine); // lỗi giữa chừng: thử lại một lần, không dừng
+        return r;
+      })();
+      return jobs[i];
+    };
+    get(0);
     const a = audio.current ?? (audio.current = new Audio());
     let played = 0;
-    for (const job of jobs) {
-      const got = await job;
+    for (let i = 0; i < chunks.length; i++) {
+      const got = await get(i);
+      if (got && i === 0) engine = got.engine;
+      get(i + 1); // tạo trước đoạn kế tiếp trong lúc đọc đoạn này
       const src = got?.src ?? null;
       if (run.current !== my) return;
       if (!src) { if (!played) { setLoadingId(null); speakBrowser(id, text, mode, my); } break; }

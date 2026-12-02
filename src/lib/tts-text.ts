@@ -107,7 +107,7 @@ export function ttsPlan(md: string, maxChars = 1500, first = 160, rest = 450): s
     if (total >= maxChars) break;
     sen = sen.slice(0, maxChars - total);
     total += sen.length + 1; // tính cả dấu cách nối câu
-    const limit = out.length === 0 ? first : rest;
+    const limit = out.length === 0 ? first : out.length === 1 ? Math.round((first + rest) / 2) : rest; // đoạn 2 vừa phải để kịp tạo trong lúc đọc đoạn 1
     if (cur && (cur + " " + sen).length > limit) { out.push(cur); cur = sen; }
     else cur = cur ? cur + " " + sen : sen;
   }

@@ -22,20 +22,20 @@ const VOICES: Record<TutorMode, { name: string; rate: number; pitch: number }> =
 const ZH_VOICE = "cmn-CN-Wavenet-A";
 /** Gemini-TTS: giọng dựng sẵn và lời dặn giọng điệu (viết tiếng Anh cho mô hình hiểu chắc; nội dung vẫn đọc tiếng Việt). */
 const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
+  // Lời dặn viết bằng tiếng Việt: dặn bằng tiếng Anh thì có đoạn Gemini đọc tiếng Việt theo giọng Anh.
   roast: {
     voice: "Fenrir",
-    prompt: "Read this Vietnamese text aloud in Vietnamese with a natural Northern Vietnamese (Hà Nội) accent, as a cocky, sarcastic, know-it-all big brother roasting a lazy student: "
-      + "savage, biting sarcasm, condescending and smug, eye-rolling tone, loud exasperated sighs, mock disbelief, scoffing chuckles, "
-      + "punchy comedic timing like a stand-up roast, hit the insults hard, fast and loud but every word clear. "
-      + "Never sweet or gentle. When the explanation starts, keep the cocky attitude while staying clear. "
-      + "Square-bracket tags like [sigh], [scoffs], [laughs] are performance cues: perform them, never read them aloud. Speak quickly.",
+    prompt: "Đọc đoạn sau bằng tiếng Việt chuẩn, giọng nam miền Bắc (Hà Nội), phát âm đúng thanh điệu tiếng Việt, không đọc theo kiểu tiếng Anh. "
+      + "Vai: ông anh bố đời, mồm hỗn, đang cà khịa đứa em học dốt: giọng mỉa mai cay nghiệt, trịch thượng, thở dài ngán ngẩm, giả vờ sốc, cười khẩy, "
+      + "nhấn mạnh câu khịa, nhịp nhanh như diễn hài độc thoại, to và rõ chữ. Không hiền, không ngọt. Đến phần giảng bài thì vẫn giữ thái độ bố đời nhưng rõ ràng. "
+      + "Các ký hiệu trong ngoặc vuông như [sigh], [scoffs], [laughs], [gasps], [tsk] là chỉ dẫn diễn xuất: diễn ra (thở dài, cười khẩy…), tuyệt đối không đọc thành chữ.",
   },
   serious: {
     voice: "Sulafat",
-    prompt: "Read this Vietnamese text aloud in Vietnamese with a natural Northern Vietnamese (Hà Nội) accent, as a warm, patient, encouraging tutor: clear, friendly, natural intonation, moderate pace.",
+    prompt: "Đọc đoạn sau bằng tiếng Việt chuẩn, giọng nữ miền Bắc (Hà Nội), phát âm đúng thanh điệu tiếng Việt, không đọc theo kiểu tiếng Anh. "
+      + "Vai: cô giáo ấm áp, kiên nhẫn, khích lệ; ngữ điệu tự nhiên, rõ ràng, tốc độ vừa phải.",
   },
-};
-const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
+};const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
 /** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá Google khi đổi giọng. */
 const USD_PER_M = 16;
 
@@ -61,7 +61,7 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
 }
 
 /** Gemini-TTS qua Cloud Text-to-Speech: một lần cho cả đoạn, có lời dặn giọng điệu. */
-async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000): Promise<Uint8Array> {
+async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000, attempt = 0): Promise<Uint8Array> {
   const g = GEMINI[mode];
   // Gemini-TTS cần đăng nhập bằng service account (GOOGLE_SA_JSON); chưa có thì thử khóa API (thường bị từ chối → dùng Neural2)
   const auth = await googleAccessToken();
@@ -71,6 +71,11 @@ async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000): P
     headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
     body: JSON.stringify({ input: { text, prompt: g.prompt }, voice: { languageCode: "vi-VN", name: g.voice, model_name: geminiModel() }, audioConfig: { audioEncoding: "MP3" } }),
   });
+  if (res.status === 429 && attempt < 3) {
+    // vượt hạn mức số lần tạo giọng mỗi phút của project: chờ rồi thử lại, không đổi giọng
+    await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    return synthGemini(text, mode, timeoutMs, attempt + 1);
+  }
   if (!res.ok) throw new Error(`Gemini TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const { audioContent } = (await res.json()) as { audioContent?: string };
   if (!audioContent) throw new Error("Gemini TTS: không có audioContent");
