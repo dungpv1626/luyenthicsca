@@ -3,6 +3,7 @@ import { getMe } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
 import { speechSegments } from "@/lib/tts-text";
 import { isTutorMode, type TutorMode } from "@/lib/tutor-persona";
+import { googleAccessToken, serviceAccount } from "@/lib/google-auth";
 
 /**
  * Giọng đọc Ngưu AI bằng Google Cloud Text-to-Speech (khóa API trong secret GOOGLE_TTS_KEY).
@@ -23,8 +24,9 @@ const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
   roast: {
     voice: "Fenrir",
     prompt: "Read this Vietnamese text aloud in Vietnamese as a cocky, sarcastic, know-it-all big brother roasting a lazy student: "
-      + "sassy and mocking, dramatic sighs, exaggerated disbelief, smug little chuckles, punchy rhythm, stress the jabs, "
-      + "fast and energetic but every word clear. Playful teasing, never truly angry. When the explanation starts, stay sassy but clear.",
+      + "savage, biting sarcasm, condescending and smug, eye-rolling tone, loud exasperated sighs, mock disbelief, scoffing chuckles, "
+      + "punchy comedic timing like a stand-up roast, hit the insults hard, fast and loud but every word clear. "
+      + "Never sweet or gentle. When the explanation starts, keep the cocky attitude while staying clear.",
   },
   serious: {
     voice: "Sulafat",
@@ -41,13 +43,14 @@ const daily = new Map<string, number>();  // `${user}|${ngày}` → số lần �
 const ttsKey = () => (process.env.GOOGLE_TTS_KEY ?? "").trim().replace(/^["']|["']$/g, "");
 
 export async function ttsAvailable(): Promise<boolean> {
-  return !!ttsKey();
+  return !!ttsKey() || !!serviceAccount();
 }
 
 async function synth(text: string, voice: string, languageCode: string, rate: number, pitch: number): Promise<Uint8Array> {
-  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(ttsKey())}`, {
+  const auth = ttsKey() ? null : await googleAccessToken(); // không có khóa API thì đăng nhập bằng service account
+  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize${auth ? "" : `?key=${encodeURIComponent(ttsKey())}`}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
     body: JSON.stringify({ input: { text }, voice: { languageCode, name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate, pitch } }),
   });
   if (!res.ok) throw new Error(`Google TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -59,9 +62,11 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
 /** Gemini-TTS qua Cloud Text-to-Speech: một lần cho cả đoạn, có lời dặn giọng điệu. */
 async function synthGemini(text: string, mode: TutorMode): Promise<Uint8Array> {
   const g = GEMINI[mode];
-  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(ttsKey())}`, {
+  // Gemini-TTS cần đăng nhập bằng service account (GOOGLE_SA_JSON); chưa có thì thử khóa API (thường bị từ chối → dùng Neural2)
+  const auth = await googleAccessToken();
+  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize${auth ? "" : `?key=${encodeURIComponent(ttsKey())}`}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
     body: JSON.stringify({ input: { text, prompt: g.prompt }, voice: { languageCode: "vi-VN", name: g.voice, model_name: geminiModel() }, audioConfig: { audioEncoding: "MP3" } }),
   });
   if (!res.ok) throw new Error(`Gemini TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -73,7 +78,7 @@ async function synthGemini(text: string, mode: TutorMode): Promise<Uint8Array> {
 export async function speakReply(text: string, modeIn: string): Promise<{ audio?: string; error?: string }> {
   const me = await getMe();
   if (!me) return { error: "Vui lòng đăng nhập." };
-  if (!ttsKey()) return { error: "Giọng đọc chưa được cấu hình." };
+  if (!ttsKey() && !serviceAccount()) return { error: "Giọng đọc chưa được cấu hình." };
   const mode: TutorMode = isTutorMode(modeIn) ? modeIn : "serious";
   const { segments, chars } = speechSegments(String(text ?? "").slice(0, 8000), MAX_CHARS);
   if (!segments.length) return { error: "Không có nội dung để đọc." };
