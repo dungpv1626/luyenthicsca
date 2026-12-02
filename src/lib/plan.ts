@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { anthropic } from "./anthropic-client";
 import { adminDb } from "./supabase/admin";
 import { SUBJECTS, SUBJECT_KEYS, type Subject } from "./constants";
 import type { SkillProfile } from "./skills";
@@ -56,7 +56,7 @@ export async function generatePlan(i: Input): Promise<GeneratedPlan> {
   const fallback = ruleBasedPlan(i);
   if (!process.env.ANTHROPIC_API_KEY) return { ...fallback, fallback_reason: "no_api_key" };
   try {
-    const client = new Anthropic();
+    const client = anthropic();
     const res = await client.messages.create({
       model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
       max_tokens: 6000,

@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { anthropic } from "./anthropic-client";
 import { SUBJECTS, type Subject } from "./constants";
 import type { Breakdown } from "./scoring";
 
@@ -47,7 +47,7 @@ export async function generateReport(b: Breakdown, readiness: number, ctx: { goa
   const fallback = ruleReport(b, readiness);
   if (!process.env.ANTHROPIC_API_KEY) return { ...fallback, fallback_reason: "no_api_key" };
   try {
-    const client = new Anthropic();
+    const client = anthropic();
     const data = {
       readiness_score: readiness,
       correct: b.correct,

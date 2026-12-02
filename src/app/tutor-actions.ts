@@ -1,5 +1,5 @@
 "use server";
-import Anthropic from "@anthropic-ai/sdk";
+import { anthropic, keyHint } from "@/lib/anthropic-client";
 import { getMe } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
 import { todayVN } from "@/lib/plan";
@@ -104,7 +104,7 @@ export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; q
   const care = mode === "roast" && needsCare(clean[clean.length - 1].content);
   const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
   try {
-    const res = await new Anthropic().messages.create({ model, max_tokens: 1500, system: systemPrompt(mode, profile, care) + context, messages: clean });
+    const res = await anthropic().messages.create({ model, max_tokens: 1500, system: systemPrompt(mode, profile, care) + context, messages: clean });
     const reply = res.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
     // sổ chi tiêu AI: mỗi lượt hỏi một dòng (xem scripts/ai-ledger.mjs, trang Quản trị → Phân tích)
     const p = price(model), tin = res.usage?.input_tokens ?? 0, tout = res.usage?.output_tokens ?? 0;
@@ -113,7 +113,7 @@ export async function askTutor(messages: ChatMsg[], ctx?: { attemptId: string; q
       // video phản ứng: câu đang xét làm đúng → khen; sai → Bố Đời bó tay / nghiêm túc giảng; hỏi tự do ở Bố Đời → cà khịa (thỉnh thoảng sốc)
       reaction: care ? "explain" : correct === true ? "proud" : correct === false ? (mode === "roast" ? "facepalm" : "explain") : mode === "roast" ? (Math.random() < 0.25 ? "shock" : "roast") : "explain" };
   } catch (e) {
-    console.error("tutor failed:", e);
+    console.error("tutor failed:", e, String(e).includes("401") ? `khóa: ${keyHint()}` : "");
     await refundTurn(db, me.id, day);
     return { error: "Gia sư AI đang bận, vui lòng thử lại sau ít phút." };
   }
