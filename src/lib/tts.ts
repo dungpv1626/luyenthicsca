@@ -1,5 +1,5 @@
 import { adminDb } from "./supabase/admin";
-import { speechSegments, stripAudioTags } from "./tts-text";
+import { sassySsml, speechSegments, stripAudioTags } from "./tts-text";
 import { isTutorMode, type TutorMode } from "./tutor-persona";
 import { googleAccessToken, serviceAccount } from "./google-auth";
 
@@ -51,7 +51,8 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
     method: "POST",
     signal: AbortSignal.timeout(20_000), // Neural2 thường dưới 2 giây
     headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
-    body: JSON.stringify({ input: { text }, voice: { languageCode, name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate, pitch } }),
+    // văn bản bắt đầu bằng <speak> là SSML (nhấn nhá cho Bố Đời)
+    body: JSON.stringify({ input: text.startsWith("<speak>") ? { ssml: text } : { text }, voice: { languageCode, name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate, pitch } }),
   });
   if (!res.ok) throw new Error(`Google TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const { audioContent } = (await res.json()) as { audioContent?: string };
@@ -105,7 +106,7 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
 
   const v = VOICES[mode];
   let engine: "gemini" | "neural2" = engineIn === "neural2" ? "neural2" : "gemini";
-  const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
+  const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : (mode === "roast" ? synth(sassySsml(s.text), v.name, "vi-VN", v.rate, v.pitch).catch(() => synth(s.text, v.name, "vi-VN", v.rate, v.pitch)) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch))));
   const t0 = Date.now();
   try {
     let parts: Uint8Array[];

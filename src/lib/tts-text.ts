@@ -114,3 +114,24 @@ export function ttsPlan(md: string, maxChars = 3000, first = 150, rest = 300): s
   if (cur) out.push(cur);
   return out;
 }
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const INTERJ = /^(Ơ kìa|Ơ hay|Trời đất ơi|Trời ơi|Trời đất|Hả|Ủa alo|Ủa|Thôi xong|Chấn động|Ê|Này|Nghe cho kỹ này|Rồi)([,!?:…]*)\s*/i;
+
+/**
+ * SSML "nhấn nhá" cho giọng Neural2 ở chế độ Bố Đời (giọng nhanh vốn đọc đều đều): thán từ đầu câu tách nhịp và lên giọng,
+ * câu cảm thán / câu hỏi đọc cao và nhanh hơn như đang khịa, chấm lửng kéo dài như mỉa, nghỉ ngắn giữa các câu.
+ */
+export function sassySsml(text: string): string {
+  const parts = text.replace(/\s+/g, " ").trim().split(/(?<=[.!?…])\s+/).filter(Boolean);
+  const out = parts.map((raw) => {
+    let s = xml(raw), head = "";
+    const m = raw.match(INTERJ);
+    if (m && m[0].length < raw.length) { head = `<prosody pitch="+3st" rate="105%">${xml(m[1] + (m[2] || "!"))}</prosody><break time="280ms"/>`; s = xml(raw.slice(m[0].length)); }
+    s = s.replace(/…|\.\.\./g, `<break time="380ms"/>`);
+    const tail = raw.trim().slice(-1);
+    const body = tail === "!" || tail === "?" ? `<prosody pitch="+2st" rate="112%">${s}</prosody>` : s;
+    return `${head}${body}<break time="160ms"/>`;
+  });
+  return `<speak>${out.join(" ")}</speak>`;
+}

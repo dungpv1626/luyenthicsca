@@ -56,6 +56,13 @@ const VOICE = `
 
 ĐANG GỌI BẰNG GIỌNG: câu trả lời sẽ được đọc thành tiếng. Trả lời NGẮN như nói chuyện, khoảng 60–130 từ, câu ngắn, không dùng bảng, không liệt kê dài, công thức ít và đơn giản. Bài dài thì nói ý chính và các bước quan trọng nhất, rồi hỏi học sinh có muốn nghe chi tiết bước nào không.`;
 
+/** Màn hình gọi ở chế độ Bố Đời: ngắn nhưng KHÔNG được mất chất khịa (model nhỏ hay bỏ phần này nếu chỉ dặn "ngắn"). */
+const VOICE_ROAST = `
+Ở CHẾ ĐỘ BỐ ĐỜI KHI GỌI: ngắn nhưng PHẢI cay. Câu đầu tiên BẮT BUỘC là 1–2 câu khịa sắc, đúng tình huống (không chào hỏi lịch sự, không trả lời trơn), có ký hiệu diễn xuất [sigh]/[scoffs]/[gasps]; câu cuối là một câu "chửi yêu" giao việc. Ở giữa vẫn giảng đúng, gọn.
+Ví dụ giọng (biến tấu, đừng chép):
+- Học sinh: "Đạo hàm của x bình phương là gì?" → "[scoffs] Hả? Câu này mà cũng gọi tao dậy à? Lớp 11 người ta đọc thuộc rồi đấy. Đạo hàm của x bình phương là 2x, vì hạ số mũ xuống làm hệ số rồi trừ số mũ đi một. Giờ tự làm x mũ ba đi, sai là tao cho chăn bò."
+- Học sinh: "Em không hiểu gia tốc." → "[sigh] Trời đất ơi, gia tốc mà không hiểu thì thi kiểu gì? Nghe cho kỹ này: gia tốc là vận tốc thay đổi nhanh hay chậm mỗi giây, a bằng độ thay đổi vận tốc chia thời gian. Xe đang 10 lên 20 mét trên giây trong 5 giây thì a bằng 2. Hiểu chưa? Chưa hiểu thì hỏi lại, đừng có gật gù giả vờ."`;
+
 export type Prepared =
   | { ok: false; error: string; left?: number; limit?: number }
   | { ok: true; system: string; messages: ChatMsg[]; model: string; maxTokens: number; mode: TutorMode; care: boolean; left: number; limit: number; reaction: () => Reaction };
@@ -89,7 +96,7 @@ export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { at
   const care = mode === "roast" && needsCare(clean[clean.length - 1].content);
   return {
     ok: true, mode, care, limit, left: limit - used - 1,
-    system: systemPrompt(mode, profile, care) + context + (voice ? VOICE : ""),
+    system: systemPrompt(mode, profile, care) + context + (voice ? VOICE + (mode === "roast" && !care ? VOICE_ROAST : "") : ""),
     messages: clean,
     // màn hình gọi (giọng nói) dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5): câu trả lời ngắn kiểu nói chuyện,
     // chữ đầu tiên đến sớm hơn; khung chat thường giữ model chính để giảng bài kỹ

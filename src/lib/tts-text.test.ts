@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speakable, speechChunks, speechSegments, stripAudioTags, ttsPlan } from "./tts-text.ts";
+import { sassySsml, speakable, speechChunks, speechSegments, stripAudioTags, ttsPlan } from "./tts-text.ts";
 
 test("speakable: bỏ Markdown, emoji; đọc công thức bằng chữ", () => {
   const s = speakable("## Lời giải\n**Bước 1:** $x^2 - 5x + 6 = 0$ 🔥\n- Δ = 1");
@@ -50,4 +50,13 @@ test("ttsPlan: đoạn đầu ngắn để có tiếng sớm, tổng không quá
   assert.ok(plan[1].length <= 225, "đoạn 2 ngắn để kịp tạo");
   assert.ok(plan.length >= 3);
   assert.ok(plan.join(" ").length <= 1500 + plan.length);
+});
+
+test("sassySsml: thán từ tách nhịp, câu hỏi/cảm thán lên giọng, thoát ký tự XML", () => {
+  const s = sassySsml("Ơ kìa, mày hỏi câu này à? Sai rồi… x < 3 & y.");
+  assert.match(s, /^<speak>/);
+  assert.match(s, /<prosody pitch="\+3st" rate="105%">Ơ kìa,<\/prosody><break time="280ms"\/>/);
+  assert.match(s, /<prosody pitch="\+2st" rate="112%">mày hỏi câu này à\?<\/prosody>/);
+  assert.match(s, /x &lt; 3 &amp; y/);
+  assert.match(s, /<break time="380ms"\/>/);
 });
