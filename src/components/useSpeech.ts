@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speechChunks } from "@/lib/tts-text";
+import { speechChunks, ttsPlan } from "@/lib/tts-text";
 import type { TutorMode } from "@/lib/tutor-persona";
 import { speakReply, ttsAvailable } from "@/app/tts-actions";
 
@@ -67,26 +67,45 @@ export function useSpeech() {
     });
   }, []);
 
+  /** Lấy âm thanh một đoạn từ máy chủ (có nhớ). */
+  const fetchChunk = (chunk: string, mode: TutorMode): Promise<string | null> => {
+    const key = `${mode}|${chunk}`;
+    const hit = audioCache.get(key);
+    if (hit) return Promise.resolve(hit);
+    return speakReply(chunk, mode).then((r) => {
+      if (!r.audio) return null;
+      const src = `data:audio/mpeg;base64,${r.audio}`;
+      audioCache.set(key, src);
+      return src;
+    }).catch(() => null);
+  };
+
   const speak = useCallback(async (id: number, text: string, mode: TutorMode) => {
     stop();
     const my = run.current;
     if (!serverTts) { speakBrowser(id, text, mode, my); return; }
-    const key = `${mode}|${text}`;
-    let src = audioCache.get(key);
-    if (!src) {
-      setLoadingId(id);
-      const r = await speakReply(text, mode).catch(() => ({ error: "x" }) as { audio?: string; error?: string });
-      if (run.current !== my) return;
-      setLoadingId(null);
-      if (!r.audio) { speakBrowser(id, text, mode, my); return; }
-      src = `data:audio/mpeg;base64,${r.audio}`;
-      audioCache.set(key, src);
-    }
+    // chia đoạn: đoạn đầu ngắn để có tiếng sớm; tạo song song, phát nối tiếp
+    const chunks = ttsPlan(text);
+    if (!chunks.length) return;
+    setLoadingId(id);
+    const jobs = chunks.map((c) => fetchChunk(c, mode));
     const a = audio.current ?? (audio.current = new Audio());
-    a.src = src;
-    a.onended = () => { if (run.current === my) setSpeakingId(null); };
-    setSpeakingId(id);
-    a.play().catch(() => { if (run.current === my) setSpeakingId(null); });
+    let played = 0;
+    for (const job of jobs) {
+      const src = await job;
+      if (run.current !== my) return;
+      if (!src) { if (!played) { setLoadingId(null); speakBrowser(id, text, mode, my); } break; }
+      if (!played) { setLoadingId(null); setSpeakingId(id); }
+      played++;
+      a.src = src;
+      const ok = await new Promise<boolean>((resolve) => {
+        a.onended = () => resolve(true);
+        a.onerror = () => resolve(false);
+        a.play().catch(() => resolve(false));
+      });
+      if (!ok || run.current !== my) break;
+    }
+    if (run.current === my) { setLoadingId(null); setSpeakingId(null); }
   }, [stop, speakBrowser]);
 
   return { supported: server || browser, speakingId, loadingId, speak, stop };

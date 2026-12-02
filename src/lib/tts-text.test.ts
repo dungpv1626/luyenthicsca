@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speakable, speechChunks, speechSegments } from "./tts-text.ts";
+import { speakable, speechChunks, speechSegments, stripAudioTags, ttsPlan } from "./tts-text.ts";
 
 test("speakable: bỏ Markdown, emoji; đọc công thức bằng chữ", () => {
   const s = speakable("## Lời giải\n**Bước 1:** $x^2 - 5x + 6 = 0$ 🔥\n- Δ = 1");
@@ -26,4 +26,27 @@ test("speechSegments: gộp đoạn cùng ngôn ngữ, cắt theo tổng ký t�
   assert.deepEqual(segments.map((s) => s.lang), ["vi", "zh", "vi"]);
   assert.ok(chars <= 300);
   assert.match(segments[0].text, /Câu một\. Câu hai\. Chữ/);
+});
+
+test("speakable: đọc dấu trừ, cộng, số âm, suy ra", () => {
+  const s = speakable("x + 10 - 10 = 25 - 10 → x = 15; nghiệm -3; a - a = 0");
+  assert.match(s, /x cộng 10 trừ 10 bằng 25 trừ 10/);
+  assert.match(s, /suy ra x bằng 15/);
+  assert.match(s, /âm 3/);
+  assert.match(s, /a trừ a bằng 0/);
+});
+
+test("ký hiệu cảm xúc: ẩn khi hiển thị và khi đọc Neural2, giữ cho Gemini", () => {
+  const t = "[sigh] Ơ kìa! [scoffs] Sai rồi.";
+  assert.equal(stripAudioTags(t).trim(), "Ơ kìa! Sai rồi.");
+  assert.doesNotMatch(speakable(t), /\[/);
+  assert.match(speakable(t, true), /\[sigh\]/);
+});
+
+test("ttsPlan: đoạn đầu ngắn để có tiếng sớm, tổng không quá giới hạn", () => {
+  const md = "Ơ kìa! Não mày đi du lịch à? " + "Bước giải tiếp theo rất dài nhé. ".repeat(80);
+  const plan = ttsPlan(md, 1500);
+  assert.ok(plan[0].length <= 160);
+  assert.ok(plan.length >= 3);
+  assert.ok(plan.join(" ").length <= 1500 + plan.length);
 });

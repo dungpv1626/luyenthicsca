@@ -6,6 +6,12 @@ import type { TutorMode } from "@/lib/tutor-persona";
 import { Icon } from "./Icon";
 import { NguuAvatar, type NguuReaction } from "./NguuAvatar";
 import { useSpeech } from "./useSpeech";
+import { stripAudioTags } from "@/lib/tts-text";
+
+/** Hiển thị câu trả lời: ẩn ký hiệu cảm xúc [sigh]…, chữ **đậm** thành in đậm. */
+function Rich({ text }: { text: string }) {
+  return <>{stripAudioTags(text).split(/(\*\*[^*\n]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") && p.length > 4 ? <b key={i}>{p.slice(2, -2)}</b> : p))}</>;
+}
 
 /**
  * Trạng thái Ngưu AI dùng chung cho mọi khung chat trên trang (thẻ nổi, trang kết quả có nhiều câu, /gia-su):
@@ -110,7 +116,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     <div className={`flex flex-col ${dock ? "min-h-0 flex-1" : compact ? "" : "card !p-0 overflow-hidden"}`}>
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>
-        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} sound={sound && !tts.supported} />
+        <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} sound={sound && !tts.supported} speaking={tts.speakingId !== null} />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="text-sm font-extrabold">Ngưu AI <span className={`text-xs font-bold ${roast ? "text-red-600" : "text-muted"}`}>· {MODES[mode].title}</span></p>
           <p className="truncate text-[11px] text-muted">{pending ? (roast ? "Đang soạn bài chửi… à nhầm, bài giảng" : "Đang suy nghĩ…") : MODES[mode].desc}</p>
@@ -154,7 +160,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
           <div key={i} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             {m.role === "assistant" && <NguuAvatar size={28} mode={mode} />}
             <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "rounded-br-md bg-brand text-white" : roast ? "rounded-bl-md bg-danger-bg text-ink" : "rounded-bl-md bg-slate-100"}`}>
-              {m.content}
+              {m.role === "assistant" ? <Rich text={m.content} /> : m.content}
               {m.role === "assistant" && tts.supported && (
                 <button type="button" onClick={() => (tts.speakingId === i || tts.loadingId === i ? tts.stop() : tts.speak(i, m.content, mode))}
                   className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-brand-text hover:underline">

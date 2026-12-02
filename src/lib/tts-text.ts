@@ -6,8 +6,18 @@
 
 export type SpeechChunk = { text: string; lang: "vi" | "zh" };
 
+/** Ký hiệu cảm xúc tiếng Anh trong ngoặc vuông Ngưu AI chèn cho giọng Gemini (vd [sigh], [scoffs]); ẩn khi hiển thị. */
+export const AUDIO_TAG = /\[(?:sigh|sighs|scoffs|laughs|chuckles|giggles|gasps|groans|tsk|whispers|clears throat|pause|sarcastically|mockingly|dramatically)\]\s?/gi;
+export const stripAudioTags = (s: string) => s.replace(AUDIO_TAG, "").replace(/[ \t]{2,}/g, " ");
+
 const MATH: [RegExp, string][] = [
   [/\$+/g, " "],
+  [/→|⇒|=>/g, " suy ra "], [/⇔|<=>/g, " tương đương "],
+  // dấu trừ / cộng / chia giữa hai số hạng (ký tự ASCII) và số âm; giọng đọc thường bỏ qua ký hiệu nên phải đổi ra chữ
+  [/((?<![\p{L}])[A-Za-z]|[0-9)\]²³])\s*[-−]\s*(?=[A-Za-z0-9(√])/gu, "$1 trừ "],
+  [/(^|[\s(=,:;])[-−]\s?(?=[A-Za-z0-9(√])/g, "$1 âm "],
+  [/((?<![\p{L}])[A-Za-z]|[0-9)\]²³])\s*\+\s*(?=[A-Za-z0-9(√])/gu, "$1 cộng "],
+  [/([A-Za-z0-9)])\s*\/\s*(?=[A-Za-z0-9(])/g, "$1 chia "],
   [/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, " $1 trên $2 "],
   [/\\sqrt\{([^{}]+)\}/g, " căn $1 "],
   [/√\s*\(?([\w.]+)\)?/g, " căn $1 "],
@@ -22,9 +32,9 @@ const MATH: [RegExp, string][] = [
   [/\\[a-zA-Z]+/g, " "], [/[{}]/g, " "],
 ];
 
-/** Làm sạch văn bản cho giọng đọc. */
-export function speakable(md: string): string {
-  let s = md
+/** Làm sạch văn bản cho giọng đọc. `keepTags` = giữ ký hiệu cảm xúc [sigh]… cho giọng Gemini. */
+export function speakable(md: string, keepTags = false): string {
+  let s = (keepTags ? md : stripAudioTags(md))
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
@@ -82,4 +92,25 @@ export function speechSegments(md: string, maxChars = 1500): { segments: SpeechC
     else segments.push({ text, lang: c.lang });
   }
   return { segments, chars };
+}
+
+/**
+ * Chia câu trả lời thành các đoạn gửi giọng Gemini: đoạn đầu ngắn (1–2 câu) để có tiếng sớm, các đoạn sau dài hơn
+ * (tạo song song, phát nối tiếp). Tổng tối đa `maxChars` ký tự. Giữ ký hiệu cảm xúc.
+ */
+export function ttsPlan(md: string, maxChars = 1500, first = 160, rest = 450): string[] {
+  const text = speakable(md, true).replace(/\n+/g, " ");
+  const sentences = text.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const out: string[] = [];
+  let cur = "", total = 0;
+  for (let sen of sentences) {
+    if (total >= maxChars) break;
+    sen = sen.slice(0, maxChars - total);
+    total += sen.length + 1; // tính cả dấu cách nối câu
+    const limit = out.length === 0 ? first : rest;
+    if (cur && (cur + " " + sen).length > limit) { out.push(cur); cur = sen; }
+    else cur = cur ? cur + " " + sen : sen;
+  }
+  if (cur) out.push(cur);
+  return out;
 }

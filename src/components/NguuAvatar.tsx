@@ -10,6 +10,8 @@ type Clip = "idle" | "thinking" | NguuReaction;
 
 /** Video lặp liên tục; các video còn lại phát một lần rồi về idle. */
 const LOOP: Clip[] = ["idle", "thinking"];
+/** Trong lúc đang đọc thành tiếng: hết một video phản ứng thì nối video khác để Ngưu AI "diễn" suốt câu trả lời. */
+const SPEAKING: Record<TutorMode, Clip[]> = { roast: ["roast", "shock", "facepalm", "roast"], serious: ["explain", "proud", "explain"] };
 
 /**
  * Ngưu AI: avatar video (public/nguu/v/*.mp4, cắt vuông 384px; idle và thinking không tiếng, video phản ứng có tiếng khi bật loa) theo trạng thái:
@@ -17,11 +19,19 @@ const LOOP: Clip[] = ["idle", "thinking"];
  * Cỡ nhỏ (< 40px, ví dụ cạnh từng tin nhắn) và khi người dùng bật giảm chuyển động thì dùng ảnh tĩnh + hiệu ứng CSS cho nhẹ.
  * Chế độ Bố Đời có viền bốc hỏa.
  */
-export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reaction, sound = false, className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; reaction?: NguuReaction | null; sound?: boolean; className?: string }) {
+export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reaction, sound = false, speaking = false, className = "" }: { size?: number; state?: NguuState; mode?: TutorMode; reaction?: NguuReaction | null; sound?: boolean; speaking?: boolean; className?: string }) {
   const want: Clip = state === "thinking" ? "thinking" : state === "talking" ? (reaction ?? (mode === "roast" ? "roast" : "explain")) : "idle";
   const [clip, setClip] = useState<Clip>(want);
   const [still, setStill] = useState(size < 40);
   const ref = useRef<HTMLVideoElement>(null);
+  const turn = useRef(0);
+  const next = () => {
+    if (!speaking) { setClip("idle"); return; }
+    const list = SPEAKING[mode];
+    turn.current = (turn.current + 1) % list.length;
+    const c = list[turn.current];
+    if (c === clip) { const v = ref.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } } else setClip(c);
+  };
   useEffect(() => { setClip(want); }, [want]);
   useEffect(() => {
     if (size >= 40 && window.matchMedia("(prefers-reduced-motion: reduce)").matches) setStill(true);
@@ -64,7 +74,7 @@ export function NguuAvatar({ size = 48, state = "idle", mode = "serious", reacti
             autoPlay
             preload="auto"
             loop={LOOP.includes(clip)}
-            onEnded={() => setClip("idle")}
+            onEnded={next}
             onError={() => setStill(true)}
             className="h-full w-full object-cover"
           />
