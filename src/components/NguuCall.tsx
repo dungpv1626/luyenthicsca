@@ -52,7 +52,7 @@ export function NguuCall(p: {
   // chữ đang chảy về (trả lời chưa xong): hiện câu mới nhất trong bong bóng trong lúc chờ giọng
   const live = p.pending && p.msgs.at(-1)?.role === "assistant" ? p.msgs.at(-1)!.content : "";
   const lastSentence = (s: string) => speakable(s).replace(/\n+/g, " ").split(/(?<=[.!?…])\s/).filter(Boolean).slice(-2).join(" ").slice(-240);
-  const bubble = mic.listening ? (mic.heard ? `“${mic.heard}”` : "Đang nghe… nói câu hỏi của bạn đi")
+  const bubble = mic.listening ? (mic.heard ? `“${mic.heard}”` : "Đang nghe… cứ nói thoải mái, ngừng 2–3 giây là mình gửi")
     : p.caption ? p.caption
     : live ? lastSentence(live)
     : p.pending ? (roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…")
@@ -144,6 +144,7 @@ export function NguuCall(p: {
           <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} className="h-4 w-4 accent-emerald-400" />
           Nói chuyện liên tục
         </label>
+        {mic.listening && <p className="text-center text-xs text-white/70">Nói xong im lặng 2–3 giây là tự gửi, hoặc bấm micro để gửi ngay.</p>}
         {!mic.supported && <p className="text-center text-xs text-white/60">Trình duyệt này chưa nghe được giọng nói, bấm ✎ để gõ chữ (dùng Chrome để nói).</p>}
       </footer>
     </div>,
