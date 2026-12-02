@@ -42,7 +42,8 @@ export async function refundTurn(userId: string) {
 }
 
 /** Giá ước tính mỗi 1 triệu token (USD), cùng mức với scripts/generate-questions.mjs và scripts/feedback/lib.mjs. */
-const price = (model: string) => (model.includes("opus") ? { in: 4, out: 20 } : { in: 2, out: 10 });
+/** Ước tính để ghi sổ; Haiku rẻ hơn nhiều so với Sonnet. Kiểm tra lại bảng giá Anthropic khi đổi model. */
+const price = (model: string) => (model.includes("opus") ? { in: 4, out: 20 } : model.includes("haiku") ? { in: 1, out: 5 } : { in: 2, out: 10 });
 
 /** Ghi chi phí một lượt hỏi vào sổ ai_spend. */
 export async function logTutorSpend(model: string, mode: TutorMode, tin: number, tout: number) {
@@ -90,7 +91,9 @@ export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { at
     ok: true, mode, care, limit, left: limit - used - 1,
     system: systemPrompt(mode, profile, care) + context + (voice ? VOICE : ""),
     messages: clean,
-    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+    // màn hình gọi (giọng nói) dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5): câu trả lời ngắn kiểu nói chuyện,
+    // chữ đầu tiên đến sớm hơn; khung chat thường giữ model chính để giảng bài kỹ
+    model: voice ? process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5" : process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
     maxTokens: voice ? 700 : 1500,
     // video phản ứng: câu đang xét làm đúng → khen; sai → Bố Đời bó tay / nghiêm túc giảng; hỏi tự do ở Bố Đời → cà khịa (thỉnh thoảng sốc)
     reaction: () => care ? "explain" : correct === true ? "proud" : correct === false ? (mode === "roast" ? "facepalm" : "explain") : mode === "roast" ? (Math.random() < 0.25 ? "shock" : "roast") : "explain",
