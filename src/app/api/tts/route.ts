@@ -1,5 +1,6 @@
 import { getMe } from "@/lib/auth";
 import { speakForUser, type Engine } from "@/lib/tts";
+import { tutorModeOf } from "@/lib/tutor-context";
 
 /**
  * Giọng đọc Ngưu AI: POST { text, mode } → audio/mpeg. Route riêng (không phải Server Action) để các đoạn tạo song song
@@ -11,7 +12,9 @@ export async function POST(req: Request) {
   let body: { text?: unknown; mode?: unknown; engine?: unknown };
   try { body = await req.json(); } catch { return Response.json({ error: "Yêu cầu không hợp lệ." }, { status: 400 }); }
   const engine: Engine = body.engine === "gemini" || body.engine === "neural2" ? body.engine : "auto";
-  const r = await speakForUser(me.id, String(body.text ?? ""), String(body.mode ?? "serious"), engine);
+  // giọng theo chế độ LƯU Ở MÁY CHỦ (Bố Đời = giọng nam), không theo chế độ trình duyệt gửi lên (có lúc trình duyệt mất trạng thái → ra giọng nữ)
+  const { mode } = await tutorModeOf(me.id);
+  const r = await speakForUser(me.id, String(body.text ?? ""), mode, engine);
   if (!r.audio) return Response.json({ error: r.error ?? "Chưa đọc được." }, { status: r.status ?? 500 });
   return new Response(r.audio as BodyInit, { headers: { "content-type": "audio/mpeg", "cache-control": "private, max-age=86400", "x-tts-engine": r.engine ?? "gemini" } });
 }

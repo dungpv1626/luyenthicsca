@@ -26,7 +26,8 @@ function refreshTutor(force = false) {
   if (loading || (!force && store && Date.now() - loadedAt < 60_000)) return;
   loading = true;
   tutorStatus().then((r) => {
-    store = r ? { left: r.left, limit: r.limit, mode: r.mode, consented: r.consented, modeReady: r.modeReady } : null;
+    // lấy lại lỗi / trục trặc phiên thì GIỮ trạng thái cũ (trước đây về null → coi như chế độ Nghiêm túc, đọc nhầm giọng nữ)
+    if (r) store = { left: r.left, limit: r.limit, mode: r.mode, consented: r.consented, modeReady: r.modeReady };
     loadedAt = Date.now();
     subs.forEach((f) => f());
   }).finally(() => { loading = false; });
