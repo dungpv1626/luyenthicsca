@@ -28,14 +28,14 @@ export default async function Page() {
   // Gia sư AI: lượt hỏi theo ngày (tutor_usage) và chi phí ước tính (ai_spend, nhãn "Gia sư AI", ghi từ 01/12/2026)
   const [{ data: tu }, { data: spend }] = await Promise.all([
     db.from("tutor_usage").select("user_id, day, count").gte("day", since.slice(0, 10)).limit(20000),
-    db.from("ai_spend").select("usd").eq("label", "Gia sư AI").gte("created_at", since).limit(50000),
+    db.from("ai_spend").select("usd, label").like("label", "Gia sư AI%").gte("created_at", since).limit(50000),
   ]);
   const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
   const tuRows = (tu ?? []) as { user_id: string; day: string; count: number }[];
   const turns30 = tuRows.reduce((n, r) => n + r.count, 0), users30 = new Set(tuRows.map((r) => r.user_id)).size;
   const today = tuRows.filter((r) => r.day === todayStr);
   const turnsToday = today.reduce((n, r) => n + r.count, 0);
-  const usd30 = (spend ?? []).reduce((n, r) => n + Number(r.usd), 0), paidCalls = (spend ?? []).length;
+  const usd30 = (spend ?? []).reduce((n, r) => n + Number(r.usd), 0), paidCalls = (spend ?? []).length, roastCalls = (spend ?? []).filter((r) => r.label !== "Gia sư AI").length;
   const tutorDays = new Map<string, number>(); for (const r of tuRows) tutorDays.set(r.day, (tutorDays.get(r.day) ?? 0) + r.count);
   const topToday = [...today].sort((a, b) => b.count - a.count).slice(0, 5);
   const { data: topNames } = topToday.length ? await db.from("profiles").select("id, full_name").in("id", topToday.map((r) => r.user_id)) : { data: [] as { id: string; full_name: string }[] };
@@ -59,7 +59,7 @@ export default async function Page() {
       <section className="card"><h2 className="mb-1 font-bold">Gia sư AI <span className="text-sm font-normal text-muted">lượt hỏi của học viên, 30 ngày</span></h2>
         <p className="mb-3 text-sm text-muted">Mỗi câu hỏi gửi đi là 1 lượt (lỗi hệ thống được trả lại lượt). Chi phí ước tính theo số token, ghi từ khi bật đo lường; tổng mọi khoản AI xem bằng <code>scripts/ai-ledger.mjs</code>.</p>
         <div className="grid gap-4 sm:grid-cols-4">
-          {([["Lượt hỏi hôm nay", turnsToday, `${today.length} học viên`], ["Lượt hỏi 30 ngày", turns30, `${users30} học viên, TB ${users30 ? (turns30 / users30).toFixed(1) : 0} lượt/người`], ["Chi phí ước tính 30 ngày", `$${usd30.toFixed(2)}`, `${paidCalls} lượt đã ghi`], ["Chi phí TB mỗi lượt", paidCalls ? `$${(usd30 / paidCalls).toFixed(4)}` : "—", "theo token thực tế"]] as const).map(([l, v, sub]) => (
+          {([["Lượt hỏi hôm nay", turnsToday, `${today.length} học viên`], ["Lượt hỏi 30 ngày", turns30, `${users30} học viên, TB ${users30 ? (turns30 / users30).toFixed(1) : 0} lượt/người`], ["Chi phí ước tính 30 ngày", `$${usd30.toFixed(2)}`, `${paidCalls} lượt đã ghi · ${roastCalls} lượt Bố Đời`], ["Chi phí TB mỗi lượt", paidCalls ? `$${(usd30 / paidCalls).toFixed(4)}` : "—", "theo token thực tế"]] as const).map(([l, v, sub]) => (
             <div key={l} className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-muted">{l}</p><p className="text-xl font-black">{v}</p><p className="text-xs text-muted">{sub}</p></div>
           ))}
         </div>

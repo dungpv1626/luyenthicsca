@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { TutorChat } from "./TutorChat";
+import { NguuAvatar } from "./NguuAvatar";
 
 const SUGGEST = ["Giải thích định lý Vi-ét", "Công thức tính gia tốc và ví dụ", "Cách cân bằng phương trình hóa học", "“函数” và “方程” khác nhau thế nào?"];
 
@@ -35,13 +36,13 @@ export function TutorDock({ signedIn }: { signedIn: boolean }) {
         type="button"
         aria-expanded={open}
         aria-controls="tutor-dock"
-        aria-label="Mở Gia sư AI"
-        title="Gia sư AI"
+        aria-label="Mở Ngưu AI, gia sư AI"
+        title="Ngưu AI · Gia sư AI"
         onClick={() => { setMounted(true); setOpen(!open); }}
         className={`fixed right-0 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-2 rounded-l-2xl bg-red-500 px-3 py-5 text-white shadow-xl shadow-red-500/30 transition hover:pr-4 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 ${open ? "pointer-events-none opacity-0" : ""}`}
       >
-        <Icon name="sparkles" className="h-6 w-6" />
-        <span className="text-sm font-extrabold tracking-widest [writing-mode:vertical-rl]">Gia sư AI</span>
+        <NguuAvatar size={40} />
+        <span className="text-sm font-extrabold tracking-widest [writing-mode:vertical-rl]">Ngưu AI</span>
       </button>
 
       {open && <div className="fixed inset-0 z-40 bg-ink/20 sm:hidden" onMouseDown={() => setOpen(false)} aria-hidden="true" />}
@@ -54,7 +55,6 @@ export function TutorDock({ signedIn }: { signedIn: boolean }) {
         className="fixed inset-x-0 bottom-0 top-16 z-50 flex flex-col rounded-t-3xl border border-slate-200 bg-surface shadow-2xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:top-auto sm:h-[min(36rem,calc(100vh-6rem))] sm:w-[24rem] sm:rounded-3xl"
       >
         <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-white"><Icon name="sparkles" className="h-4 w-4" /></span>
           <div className="min-w-0 flex-1"><p className="font-bold leading-tight">Gia sư AI</p><p className="text-xs text-muted">Toán · Vật lý · Hóa học · Tiếng Trung</p></div>
           {signedIn && <Link href="/gia-su" onClick={() => setOpen(false)} className="rounded-lg px-2 py-1 text-xs font-semibold text-brand-text hover:bg-brand-soft">Mở toàn trang</Link>}
           <button type="button" onClick={() => { setOpen(false); tab.current?.focus(); }} aria-label="Đóng Gia sư AI" className="grid h-9 w-9 place-items-center rounded-full hover:bg-slate-100"><Icon name="x" className="h-4 w-4" /></button>
@@ -64,8 +64,8 @@ export function TutorDock({ signedIn }: { signedIn: boolean }) {
         ) : (
           <div className="grid flex-1 place-items-center p-6 text-center text-sm">
             <div className="space-y-3">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand-text"><Icon name="sparkles" /></span>
-              <p>Đăng nhập để hỏi Gia sư AI về bài tập, khái niệm và từ vựng. Tài khoản miễn phí có 3 lượt hỏi mỗi ngày.</p>
+              <NguuAvatar size={96} className="mx-auto" />
+              <p><b>Ngưu AI</b> có hai chế độ: Nghiêm túc và Cợt nhả · Bố Đời. Đăng nhập để hỏi về bài tập, khái niệm và từ vựng. Tài khoản miễn phí có 3 lượt hỏi mỗi ngày.</p>
               <Link href={`/dang-nhap?next=${encodeURIComponent(path)}`} className="btn">Đăng nhập</Link>
               <p className="text-xs text-muted">Chưa có tài khoản? <Link href="/dang-ky" className="font-semibold text-brand-text">Đăng ký miễn phí</Link></p>
             </div>

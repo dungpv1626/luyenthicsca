@@ -174,6 +174,15 @@ Migration `0024_vip_support.sql` (đã chạy). Học viên gói V1/V2 còn hạ
 - Định mức (`src/lib/vip.ts`, có test): V1 = 2 buổi lộ trình, 1 định hướng du học, 1 rà soát hồ sơ; V2 = 4, 2, 1. Gia hạn cùng loại cộng đủ định mức; nâng cấp V1 → V2 cộng phần chênh lệch, giữ buổi đã dùng; buổi chưa dùng hết hạn cùng gói.
 - Nhân viên (vai trò Quản trị cấp cao, Tư vấn / Kinh doanh) ở Admin → Hỗ trợ VIP: trả lời, đổi trạng thái (Mới gửi → Đã phân công → Đang xử lý → Chờ học viên → Đã xử lý → Đã đóng), nhận phụ trách, ghi nhận buổi tư vấn đã dùng (chặn khi hết buổi hoặc hết hạn VIP). Lịch tư vấn xác nhận thủ công. Chưa có đính kèm tài liệu (gửi qua Zalo).
 
+## Ngưu AI (Gia sư AI hai chế độ)
+
+**Migration `0025_tutor_mode.sql` cần chạy** (Supabase SQL Editor): thêm `profiles.tutor_mode` và `profiles.roast_consent_at`. Chưa chạy thì Ngưu AI vẫn hoạt động ở chế độ Nghiêm túc, chỉ chưa bật được Bố Đời.
+- Hai chế độ: **Nghiêm túc** (xưng mình – bạn) và **Cợt nhả · Bố Đời** (xưng tao – mày, cà khịa lỗi sai nhưng vẫn giải đúng, đủ). Bật Bố Đời lần đầu phải tích ô "Tôi đã hiểu" (từ 16 tuổi, chỉ trêu cho vui); thời điểm đồng ý lưu ở `roast_consent_at`. Chế độ lấy ở máy chủ, trình duyệt không tự bật được.
+- Lời dặn và giới hạn ở `src/lib/tutor-persona.ts` (có test): không chửi tục, không chê ngoại hình / gia đình / vùng miền / giới tính / hoàn cảnh; tin nhắn có dấu hiệu buồn, áp lực, xin dừng (`needsCare`) thì lượt đó trả lời nghiêm túc.
+- Cá nhân hóa: tên gọi, mục tiêu, ngày thi, Readiness, chủ đề yếu/vững, lộ trình (việc hôm nay, số nhiệm vụ trễ) lấy ở `src/lib/tutor-context.ts`, nhớ 5 phút trong bộ nhớ Worker.
+- Avatar `public/nguu/*.webp` (cắt từ ảnh gốc, ảnh gốc không đưa lên repo), chuyển động bằng CSS (`NguuAvatar`): thở, nghiêng đầu khi nghĩ, gật gù khi trả lời, lóe kính; Bố Đời có viền bốc hỏa. Có video biểu cảm thì thay trong `NguuAvatar`.
+- Chi phí ghi vào `ai_spend` với nhãn `Gia sư AI` / `Gia sư AI · Bố Đời`; Quản trị → Phân tích đếm riêng lượt Bố Đời.
+
 ## Chính sách và tờ khai Bộ Công Thương
 
 - 9 văn bản gốc: `Chinh_sach_rieng/*.docx`; nội dung trên website: `src/content/policies.ts`, trang dùng chung `src/components/PolicyPage.tsx`, mỗi văn bản một đường dẫn:

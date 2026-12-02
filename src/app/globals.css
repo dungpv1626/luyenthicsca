@@ -116,6 +116,19 @@ img, svg, video { max-width: 100%; }
 @keyframes hop { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-14px); } 60% { transform: translateY(0); } 78% { transform: translateY(-5px); } }
 @keyframes pin-pulse { 0% { transform: translate(-50%, -50%) scale(.6); opacity: .7; } 100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; } }
 @keyframes road-run { to { stroke-dashoffset: -60; } }
+/* Ngưu AI: thở, gật gù khi nói, lóe kính, bốc hỏa (chế độ Bố Đời) */
+@keyframes nguu-breathe { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2%) scale(1.025); } }
+@keyframes nguu-talk { 0%, 100% { transform: rotate(0) translateY(0); } 20% { transform: rotate(-4deg) translateY(-3%); } 45% { transform: rotate(3deg) translateY(0); } 70% { transform: rotate(-2deg) translateY(-2%); } }
+@keyframes nguu-think { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg) translateX(-2%); } }
+@keyframes nguu-glint { 0%, 70% { transform: translateX(-130%) skewX(-20deg); } 85%, 100% { transform: translateX(230%) skewX(-20deg); } }
+@keyframes nguu-heat { 0%, 100% { box-shadow: 0 0 0 3px rgb(239 68 68 / .55), 0 0 18px 4px rgb(239 68 68 / .35); } 50% { box-shadow: 0 0 0 4px rgb(249 115 22 / .8), 0 0 28px 8px rgb(239 68 68 / .5); } }
+@keyframes nguu-steam { 0% { transform: translateY(0) scale(.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-140%) scale(1.1); opacity: 0; } }
+.nguu-breathe { animation: nguu-breathe 3.6s ease-in-out infinite; }
+.nguu-talk { animation: nguu-talk .9s ease-in-out infinite; }
+.nguu-think { animation: nguu-think 1.6s ease-in-out infinite; }
+.nguu-glint { animation: nguu-glint 4.5s ease-in-out infinite; }
+.nguu-heat { animation: nguu-heat 1.4s ease-in-out infinite; }
+.nguu-steam { animation: nguu-steam 1.8s ease-out infinite; }
 
 .rise { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
 .rise-2 { animation-delay: .12s; } .rise-3 { animation-delay: .24s; } .rise-4 { animation-delay: .36s; }
