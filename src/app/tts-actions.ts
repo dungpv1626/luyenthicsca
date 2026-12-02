@@ -24,7 +24,7 @@ const ZH_VOICE = "cmn-CN-Wavenet-A";
 const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
   roast: {
     voice: "Fenrir",
-    prompt: "Read this Vietnamese text aloud in Vietnamese as a cocky, sarcastic, know-it-all big brother roasting a lazy student: "
+    prompt: "Read this Vietnamese text aloud in Vietnamese with a natural Northern Vietnamese (Hà Nội) accent, as a cocky, sarcastic, know-it-all big brother roasting a lazy student: "
       + "savage, biting sarcasm, condescending and smug, eye-rolling tone, loud exasperated sighs, mock disbelief, scoffing chuckles, "
       + "punchy comedic timing like a stand-up roast, hit the insults hard, fast and loud but every word clear. "
       + "Never sweet or gentle. When the explanation starts, keep the cocky attitude while staying clear. "
@@ -32,7 +32,7 @@ const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
   },
   serious: {
     voice: "Sulafat",
-    prompt: "Read this Vietnamese text aloud in Vietnamese as a warm, patient, encouraging tutor: clear, friendly, natural intonation, moderate pace.",
+    prompt: "Read this Vietnamese text aloud in Vietnamese with a natural Northern Vietnamese (Hà Nội) accent, as a warm, patient, encouraging tutor: clear, friendly, natural intonation, moderate pace.",
   },
 };
 const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();

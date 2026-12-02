@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speechChunks, ttsPlan } from "@/lib/tts-text";
+import { speechChunks, stripAudioTags, ttsPlan } from "@/lib/tts-text";
 import type { TutorMode } from "@/lib/tutor-persona";
 import { speakReply, ttsAvailable } from "@/app/tts-actions";
 
@@ -18,6 +18,13 @@ export function useSpeech() {
   const [browser, setBrowser] = useState(false);
   const [speakingId, setSpeakingId] = useState<number | null>(null);
   const [loadingId, setLoadingId] = useState<number | null>(null);
+  /** Đoạn đang đọc (phụ đề cho bong bóng chat ở chế độ Gọi Ngưu AI). */
+  const [caption, setCaption] = useState("");
+  /** Tốc độ phát (nhớ theo trình duyệt); mặc định 1.25 cho nhanh, Gemini tạo giọng ở tốc độ thường. */
+  const [rate, setRateState] = useState(1.25);
+  const rateRef = useRef(1.25);
+  useEffect(() => { try { const r = Number(localStorage.getItem("nguu-rate")); if (r >= 0.75 && r <= 2) { setRateState(r); rateRef.current = r; } } catch {} }, []);
+  const setRate = useCallback((r: number) => { setRateState(r); rateRef.current = r; if (audio.current) audio.current.playbackRate = r; try { localStorage.setItem("nguu-rate", String(r)); } catch {} }, []);
   const voices = useRef<{ vi?: SpeechSynthesisVoice; zh?: SpeechSynthesisVoice }>({});
   const audio = useRef<HTMLAudioElement | null>(null);
   const run = useRef(0);
@@ -43,7 +50,7 @@ export function useSpeech() {
     run.current++;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     audio.current?.pause();
-    setSpeakingId(null); setLoadingId(null);
+    setSpeakingId(null); setLoadingId(null); setCaption("");
   }, []);
 
   // thẻ nổi đóng lại thì phát sự kiện "nguu-stop" (TutorDock) để dừng mọi giọng đọc
@@ -59,9 +66,10 @@ export function useSpeech() {
       const u = new SpeechSynthesisUtterance(c.text);
       const v = c.lang === "zh" ? voices.current.zh ?? voices.current.vi : voices.current.vi;
       if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = mode === "roast" ? 1.12 : 1.02;
+      u.rate = (mode === "roast" ? 1.12 : 1.02) * rateRef.current;
+      u.onstart = () => { if (run.current === my) setCaption(c.text); };
       u.pitch = mode === "roast" ? 0.75 : 1;
-      if (i === chunks.length - 1) u.onend = () => { if (run.current === my) setSpeakingId(null); };
+      if (i === chunks.length - 1) u.onend = () => { if (run.current === my) { setSpeakingId(null); setCaption(""); } };
       u.onerror = () => { if (run.current === my) setSpeakingId(null); };
       synth.speak(u);
     });
@@ -96,8 +104,10 @@ export function useSpeech() {
       if (run.current !== my) return;
       if (!src) { if (!played) { setLoadingId(null); speakBrowser(id, text, mode, my); } break; }
       if (!played) { setLoadingId(null); setSpeakingId(id); }
+      setCaption(stripAudioTags(chunks[played]).trim());
       played++;
       a.src = src;
+      a.playbackRate = rateRef.current;
       const ok = await new Promise<boolean>((resolve) => {
         a.onended = () => resolve(true);
         a.onerror = () => resolve(false);
@@ -105,8 +115,8 @@ export function useSpeech() {
       });
       if (!ok || run.current !== my) break;
     }
-    if (run.current === my) { setLoadingId(null); setSpeakingId(null); }
+    if (run.current === my) { setLoadingId(null); setSpeakingId(null); setCaption(""); }
   }, [stop, speakBrowser]);
 
-  return { supported: server || browser, speakingId, loadingId, speak, stop };
+  return { supported: server || browser, speakingId, loadingId, speak, stop, caption, rate, setRate };
 }

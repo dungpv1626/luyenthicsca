@@ -6,6 +6,7 @@ import type { TutorMode } from "@/lib/tutor-persona";
 import { Icon } from "./Icon";
 import { NguuAvatar, type NguuReaction } from "./NguuAvatar";
 import { useSpeech } from "./useSpeech";
+import { NguuCall } from "./NguuCall";
 import { stripAudioTags } from "@/lib/tts-text";
 
 /** Hiển thị câu trả lời: ẩn ký hiệu cảm xúc [sigh]…, chữ **đậm** thành in đậm. */
@@ -76,6 +77,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
   const [sound, setSound] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("nguu-sound") === "off") setSound(false); } catch {} }, []);
   const tts = useSpeech();
+  const [call, setCall] = useState(false); // chế độ Gọi Ngưu AI (màn hình riêng, luôn đọc thành tiếng)
   const toggleSound = () => { const v = !sound; setSound(v); if (!v) tts.stop(); try { localStorage.setItem("nguu-sound", v ? "on" : "off"); } catch {} };
   const t = useTutor();
   const out = t?.left === 0;
@@ -102,7 +104,7 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
       const r = await askTutor(next, ctx);
       if (r.reply) {
         setMsgs([...next, { role: "assistant", content: r.reply }]); setReaction(r.reaction ?? null); setTalking(true);
-        if (sound) tts.speak(next.length, r.reply, r.mode ?? mode); // đọc to câu trả lời (id = vị trí tin nhắn)
+        if (sound || call) tts.speak(next.length, r.reply, r.mode ?? mode); // đọc to câu trả lời (id = vị trí tin nhắn)
       }
       if (r.error) setError(r.error);
       if (typeof r.left === "number") setStore({ left: r.left, limit: r.limit ?? store?.limit ?? r.left });
@@ -112,8 +114,15 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
   const avatarState = pending || tts.loadingId !== null ? "thinking" : talking || tts.speakingId !== null ? "talking" : "idle";
   const roast = mode === "roast";
 
+  const lastReply = [...msgs].reverse().find((m) => m.role === "assistant")?.content ?? "";
+
   return (
     <div className={`flex flex-col ${dock ? "min-h-0 flex-1" : compact ? "" : "card !p-0 overflow-hidden"}`}>
+      {call && (
+        <NguuCall mode={mode} state={avatarState} reaction={reaction} speaking={tts.speakingId !== null} loading={tts.loadingId !== null} pending={pending}
+          caption={tts.caption} lastReply={lastReply} error={error} out={!!out} left={t?.left ?? null} limit={t?.limit ?? null}
+          rate={tts.rate} setRate={tts.setRate} onSend={send} onStop={tts.stop} onClose={() => { tts.stop(); setCall(false); }} />
+      )}
       {/* thanh chế độ: luôn thấy, đổi được giữa chừng */}
       <div className={`flex items-center gap-2 border-b px-3 py-2 ${roast ? "border-red-200 bg-danger-bg" : "border-slate-200"}`}>
         <NguuAvatar size={compact ? 40 : 48} state={avatarState} mode={mode} reaction={reaction} sound={sound && !tts.supported} speaking={tts.speakingId !== null} />
@@ -121,6 +130,8 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
           <p className="text-sm font-extrabold">Ngưu AI <span className={`text-xs font-bold ${roast ? "text-red-600" : "text-muted"}`}>· {MODES[mode].title}</span></p>
           <p className="truncate text-[11px] text-muted">{pending ? (roast ? "Đang soạn bài chửi… à nhầm, bài giảng" : "Đang suy nghĩ…") : MODES[mode].desc}</p>
         </div>
+        <button type="button" onClick={() => setCall(true)} aria-label="Gọi Ngưu AI (nói chuyện bằng giọng)" title="Gọi Ngưu AI"
+          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-white shadow ${roast ? "bg-red-600 hover:bg-red-700" : "bg-brand hover:brightness-110"}`}><span aria-hidden="true">📞</span><span className="hidden sm:inline">Gọi</span></button>
         <button type="button" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? "Tắt tiếng Ngưu AI" : "Bật tiếng Ngưu AI"} title={sound ? "Tắt tiếng" : "Bật tiếng"}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base hover:bg-slate-100"><span aria-hidden="true">{sound ? "🔊" : "🔇"}</span></button>
         <div role="radiogroup" aria-label="Chế độ Ngưu AI" className="flex shrink-0 rounded-full bg-slate-100 p-0.5 text-xs font-bold">
@@ -151,6 +162,9 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
                 ))}
               </div>
             )}
+            <button type="button" onClick={() => setCall(true)} className={`mx-auto mt-3 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:-translate-y-0.5 ${roast ? "bg-red-600" : "bg-brand"}`}>
+              <span aria-hidden="true">📞</span>Nói chuyện với Ngưu AI bằng giọng
+            </button>
             {t && !t.modeReady && <p className="mt-2 text-[11px] text-muted">Chế độ Bố Đời sắp ra mắt.</p>}
             {suggestions.length > 0 && <div className="mt-3 flex flex-wrap justify-center gap-2">{suggestions.map((s) => <button key={s} onClick={() => send(s)} className="inline-flex min-h-[2.75rem] items-center rounded-full border border-slate-200 bg-surface px-4 text-xs font-semibold text-ink hover:border-brand hover:text-brand-text">{s}</button>)}</div>}
           </div>
