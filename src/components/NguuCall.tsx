@@ -63,9 +63,11 @@ export function NguuCall(p: {
     : p.pending && asked ? ["Bạn hỏi", `“${asked}”`]
     : p.pending ? ["Ngưu AI", roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…"]
     : p.loading && p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
+    // hết lượt: nói rõ lý do micro bị khóa (trước đây vẫn ghi "Hỏi đi" làm tưởng là lỗi)
+    : p.out ? ["Hết lượt hôm nay", roast ? `Hết sạch ${p.limit ?? ""} lượt rồi mày ơi, mai quay lại hỏi tiếp. Muốn hỏi nhiều hơn thì nâng gói.` : `Bạn đã dùng hết ${p.limit ?? ""} lượt hỏi hôm nay. Lượt mới có lúc 0 giờ, hoặc nâng gói để hỏi nhiều hơn.`]
     : p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
     : ["Ngưu AI", roast ? "Hỏi đi, tao nghe. Bấm micro mà nói." : "Chào bạn! Bấm micro và hỏi mình nhé."];
-  const status = mic.listening ? "Đang nghe bạn nói…" : p.speaking ? "Đang nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : "Sẵn sàng";
+  const status = mic.listening ? "Đang nghe bạn nói…" : p.speaking ? "Đang nói…" : p.pending ? "Đang suy nghĩ…" : p.loading ? "Đang lấy giọng…" : p.out ? "Hết lượt hỏi hôm nay" : "Sẵn sàng";
 
   // chữ đang chảy: bong bóng tự cuộn xuống dòng mới nhất
   useEffect(() => { const el = bubbleRef.current; if (el && label === "Ngưu AI đang trả lời") el.scrollTop = el.scrollHeight; }, [bubble, label]);
@@ -159,6 +161,7 @@ export function NguuCall(p: {
           Nói chuyện liên tục
         </label>
         {mic.listening && <p className="text-center text-xs text-white/70">Nói xong im lặng 2–3 giây là tự gửi, hoặc bấm micro để gửi ngay.</p>}
+        {p.out && <p className="text-center text-xs text-white/80">Micro tạm khóa vì đã hết lượt. {(p.limit ?? 0) < 100 && <a href="/bang-gia" className="font-bold underline">Xem các gói</a>}</p>}
         {!mic.supported && <p className="text-center text-xs text-white/60">Trình duyệt này chưa nghe được giọng nói, bấm ✎ để gõ chữ (dùng Chrome để nói).</p>}
       </footer>
     </div>,
