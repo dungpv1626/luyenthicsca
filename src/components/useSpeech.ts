@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { speechChunks, stripAudioTags, ttsPlan } from "@/lib/tts-text";
 import type { TutorMode } from "@/lib/tutor-persona";
-import { speakReply, ttsAvailable } from "@/app/tts-actions";
+import { ttsAvailable } from "@/app/tts-actions";
 
 /**
  * Đọc câu trả lời của Ngưu AI:
@@ -75,17 +75,18 @@ export function useSpeech() {
     });
   }, []);
 
-  /** Lấy âm thanh một đoạn từ máy chủ (có nhớ). */
+  /** Lấy âm thanh một đoạn từ máy chủ qua /api/tts (có nhớ); các đoạn chạy song song thật, không chặn câu hỏi. */
   const fetchChunk = (chunk: string, mode: TutorMode): Promise<string | null> => {
     const key = `${mode}|${chunk}`;
     const hit = audioCache.get(key);
     if (hit) return Promise.resolve(hit);
-    return speakReply(chunk, mode).then((r) => {
-      if (!r.audio) return null;
-      const src = `data:audio/mpeg;base64,${r.audio}`;
-      audioCache.set(key, src);
-      return src;
-    }).catch(() => null);
+    return fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: chunk, mode }), signal: AbortSignal.timeout(45_000) })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const src = URL.createObjectURL(await res.blob());
+        audioCache.set(key, src);
+        return src;
+      }).catch(() => null);
   };
 
   const speak = useCallback(async (id: number, text: string, mode: TutorMode) => {

@@ -17,4 +17,5 @@ export function keyHint(): string {
   return `${kind}… dài ${k.length}${raw.length !== k.length ? ` (đã bỏ ${raw.length - k.length} ký tự thừa)` : ""}`;
 }
 
-export const anthropic = () => new Anthropic({ apiKey: anthropicKey() });
+/** Giới hạn thời gian và số lần thử lại: Claude quá tải thì báo lỗi sau ~40 giây thay vì để học viên chờ mãi (SDK mặc định chờ tới 10 phút, thử lại 2 lần). */
+export const anthropic = () => new Anthropic({ apiKey: anthropicKey(), timeout: 40_000, maxRetries: 1 });

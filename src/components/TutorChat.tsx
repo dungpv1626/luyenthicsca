@@ -115,7 +115,11 @@ export function TutorChat({ ctx, suggestions = [], compact = false, dock = false
     const next = [...msgs, { role: "user" as const, content }];
     setMsgs(next); setText(""); setError(""); setAsking(false); tts.stop();
     start(async () => {
-      const r = await askTutor(next, ctx);
+      // chặn chờ vô hạn phía trình duyệt (mạng treo): quá 75 giây thì báo lỗi; máy chủ tự trả lượt khi lỗi
+      const r = await Promise.race([
+        askTutor(next, ctx).catch(() => ({ error: "Mất kết nối tới Ngưu AI, thử lại nhé." }) as Awaited<ReturnType<typeof askTutor>>),
+        new Promise<Awaited<ReturnType<typeof askTutor>>>((res) => setTimeout(() => res({ error: "Ngưu AI phản hồi quá lâu, bạn gửi lại câu hỏi nhé." }), 75_000)),
+      ]);
       if (r.reply) {
         setMsgs([...next, { role: "assistant", content: r.reply }]); setReaction(r.reaction ?? null); setTalking(true);
         if (sound || call) tts.speak(next.length, r.reply, r.mode ?? mode); // đọc to câu trả lời (id = vị trí tin nhắn)
