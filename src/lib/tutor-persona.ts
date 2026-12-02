@@ -20,9 +20,13 @@ export type TutorProfile = {
   plan?: { goal?: string | null; targetReadiness?: number | null; todayTasks: string[]; overdue: number; doneTasks: number; totalTasks: number } | null;
 };
 
-/** Tên gọi: chữ cuối của họ tên Việt Nam ("Nguyễn Văn An" → "An"). */
+/** Họ phổ biến của người Việt, để nhận ra tên viết kiểu "Dũng Phạm" (tên trước, họ sau). */
+const SURNAMES = new Set(["nguyễn", "trần", "lê", "phạm", "hoàng", "huỳnh", "phan", "vũ", "võ", "đặng", "bùi", "đỗ", "hồ", "ngô", "dương", "lý", "đinh", "đào", "trương", "lưu", "mai", "cao", "tạ", "lâm", "hà", "quách", "trịnh", "đoàn", "tô", "chu"]);
+
+/** Tên gọi: chữ cuối của họ tên Việt Nam ("Nguyễn Văn An" → "An"); viết kiểu "Dũng Phạm" (chữ cuối là họ) thì lấy chữ đầu. */
 export function callName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2 && SURNAMES.has(parts.at(-1)!.toLowerCase()) && !SURNAMES.has(parts[0].toLowerCase())) return parts[0];
   return parts.at(-1) ?? "";
 }
 

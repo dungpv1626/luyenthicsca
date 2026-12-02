@@ -71,6 +71,7 @@ async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000, at
     body: JSON.stringify({ input: { text, prompt: g.prompt }, voice: { languageCode: "vi-VN", name: g.voice, model_name: geminiModel() }, audioConfig: { audioEncoding: "MP3" } }),
   });
   if (res.status === 429 && attempt < 3) {
+    console.warn(`gemini tts 429 (vượt hạn mức), thử lại lần ${attempt + 1}`);
     // vượt hạn mức số lần tạo giọng mỗi phút của project: chờ rồi thử lại, không đổi giọng
     await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
     return synthGemini(text, mode, timeoutMs, attempt + 1);

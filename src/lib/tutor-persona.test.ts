@@ -6,6 +6,8 @@ test("callName: lấy tên gọi là chữ cuối của họ tên", () => {
   assert.equal(callName("Nguyễn Văn An"), "An");
   assert.equal(callName("  Trần  Thị Minh Thư "), "Thư");
   assert.equal(callName(""), "");
+  assert.equal(callName("Dũng Phạm"), "Dũng", "tên trước họ sau");
+  assert.equal(callName("Phạm Văn Dũng"), "Dũng");
 });
 
 test("profileBlock: có tên, số ngày tới kỳ thi, chủ đề yếu và việc hôm nay trong lộ trình", () => {

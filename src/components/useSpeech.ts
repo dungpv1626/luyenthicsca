@@ -129,10 +129,16 @@ export function useSpeech() {
       for (let i = 0; ; i++) {
         while (i >= ready.length && !ended && run.current === my) await waitMore();
         if (run.current !== my || i >= ready.length) break;
-        const got = await get(i);
+        // chờ đoạn kế tiếp chưa tạo xong: báo "đang lấy giọng" (không để màn hình ghi "đang nói" trong lúc im lặng)
+        const pendingJob = get(i);
+        let waitingShown = false;
+        const slow = played ? setTimeout(() => { if (run.current === my) { waitingShown = true; setLoadingId(id); setCaption(""); } }, 600) : null;
+        const got = await pendingJob;
+        if (slow) clearTimeout(slow);
+        if (waitingShown && run.current === my) setLoadingId(null);
         if (run.current !== my) return;
         if (got && i === 0) engine = got.engine;
-        get(i + 1); // tạo trước đoạn kế tiếp trong lúc đọc đoạn này
+        get(i + 1); get(i + 2); // tạo trước 2 đoạn kế tiếp trong lúc đọc đoạn này (đoạn nhỏ, tối đa 3 yêu cầu cùng lúc)
         if (!got) {
           if (!played) { setLoadingId(null); while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); break; }
           console.warn("Ngưu AI: bỏ qua đoạn giọng lỗi", i);
