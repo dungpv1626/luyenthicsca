@@ -16,19 +16,33 @@ function Rich({ text }: { text: string }) {
 
 /**
  * Trạng thái Ngưu AI dùng chung cho mọi khung chat trên trang (thẻ nổi, trang kết quả có nhiều câu, /gia-su):
- * số lượt hỏi hôm nay và chế độ (nghiêm túc / Bố Đời). Lấy từ máy chủ một lần, cập nhật sau mỗi câu trả lời hoặc khi đổi chế độ.
+ * số lượt hỏi hôm nay và chế độ (nghiêm túc / Bố Đời). Lấy lại từ máy chủ khi khung được dựng, khi mở thẻ nổi
+ * (sự kiện "nguu-refresh"), khi quay lại tab và khi cũ quá 60 giây, vì thẻ nổi nằm ở khung trang, không tải lại khi
+ * chuyển trang hay đổi tài khoản (trước đây giữ số lượt của tài khoản cũ).
  */
 type Tutor = { left: number; limit: number; mode: TutorMode; consented: boolean; modeReady: boolean };
-let store: Tutor | null = null, loading = false;
+let store: Tutor | null = null, loading = false, loadedAt = 0;
 const subs = new Set<() => void>();
 const setStore = (p: Partial<Tutor>) => { if (store) { store = { ...store, ...p }; subs.forEach((f) => f()); } };
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+function refreshTutor(force = false) {
+  if (loading || (!force && store && Date.now() - loadedAt < 60_000)) return;
+  loading = true;
+  tutorStatus().then((r) => {
+    store = r ? { left: r.left, limit: r.limit, mode: r.mode, consented: r.consented, modeReady: r.modeReady } : null;
+    loadedAt = Date.now();
+    subs.forEach((f) => f());
+  }).finally(() => { loading = false; });
+}
 function useTutor() {
   const t = useSyncExternalStore(subscribe, () => store, () => null);
   useEffect(() => {
-    if (store || loading) return;
-    loading = true;
-    tutorStatus().then((r) => { if (r) { store = { left: r.left, limit: r.limit, mode: r.mode, consented: r.consented, modeReady: r.modeReady }; subs.forEach((f) => f()); } }).finally(() => { loading = false; });
+    refreshTutor(true);
+    const force = () => refreshTutor(true);
+    const soft = () => { if (document.visibilityState === "visible") refreshTutor(); };
+    window.addEventListener("nguu-refresh", force);
+    document.addEventListener("visibilitychange", soft);
+    return () => { window.removeEventListener("nguu-refresh", force); document.removeEventListener("visibilitychange", soft); };
   }, []);
   return t;
 }

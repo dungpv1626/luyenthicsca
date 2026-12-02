@@ -20,7 +20,8 @@ export function TutorDock({ signedIn }: { signedIn: boolean }) {
   const tab = useRef<HTMLButtonElement>(null);
 
   // đóng khung thì dừng giọng đọc
-  useEffect(() => { if (!open) window.dispatchEvent(new Event("nguu-stop")); }, [open]);
+  // đóng khung thì dừng giọng đọc; mở khung thì lấy lại số lượt và chế độ (có thể đã đổi tài khoản / gói)
+  useEffect(() => { window.dispatchEvent(new Event(open ? "nguu-refresh" : "nguu-stop")); }, [open]);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); tab.current?.focus(); } };
