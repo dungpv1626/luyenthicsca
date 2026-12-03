@@ -1,8 +1,9 @@
 "use client";
 import type { ChatMsg, Reaction } from "@/lib/tutor-run";
 import type { TutorMode } from "@/lib/tutor-persona";
+import { dropUnfinished } from "@/lib/tts-text";
 
-export type TutorResult = { reply?: string; error?: string; left?: number; limit?: number; mode?: TutorMode; calmed?: boolean; reaction?: Reaction };
+export type TutorResult = { reply?: string; error?: string; left?: number; limit?: number; mode?: TutorMode; calmed?: boolean; reaction?: Reaction; cut?: boolean };
 
 /**
  * Gọi /api/tutor và nhận chữ dần (onText nhận toàn bộ chữ đã có mỗi lần có thêm). Hết luồng: đọc phần JSON sau \u0000.
@@ -47,5 +48,7 @@ export async function streamTutor(messages: ChatMsg[], ctx: { attemptId: string;
   const text = textOf().trim();
   if (!meta) { const k = buf.indexOf("\u0000"); if (k >= 0) { try { meta = JSON.parse(buf.slice(k + 1)); } catch { /* bỏ qua */ } } }
   const m = meta ?? {};
-  return { ...m, reply: text || (m.error ? undefined : "Xin lỗi, mình chưa trả lời được. Bạn thử diễn đạt lại nhé.") };
+  // bị cắt vì chạm giới hạn độ dài: bỏ câu cuối dở dang (không hiện / không đọc nửa chữ)
+  const reply = m.cut ? dropUnfinished(text) : text;
+  return { ...m, reply: reply || (m.error ? undefined : "Xin lỗi, mình chưa trả lời được. Bạn thử diễn đạt lại nhé.") };
 }

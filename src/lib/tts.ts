@@ -20,6 +20,15 @@ const VOICES: Record<TutorMode, { name: string; rate: number; pitch: number }> =
   serious: { name: "vi-VN-Neural2-A", rate: 1.0, pitch: 0 },
 };
 const ZH_VOICE = "cmn-CN-Wavenet-A";
+/**
+ * Chirp 3 HD ("Tự nhiên"): giọng thế hệ mới của Google, tự nhiên và có cảm xúc như Gemini nhưng tạo nhanh như Neural2
+ * (không nhận lời dặn giọng điệu, không SSML, không chỉnh cao độ). Cùng họ giọng với Gemini: Bố Đời Fenrir, Nghiêm túc Sulafat.
+ * Đổi giọng bằng biến GOOGLE_CHIRP_ROAST / GOOGLE_CHIRP_SERIOUS (tên đầy đủ, vd vi-VN-Chirp3-HD-Charon).
+ */
+const CHIRP: Record<TutorMode, { name: () => string; rate: number }> = {
+  roast: { name: () => (process.env.GOOGLE_CHIRP_ROAST ?? "vi-VN-Chirp3-HD-Fenrir").trim(), rate: 1.1 },
+  serious: { name: () => (process.env.GOOGLE_CHIRP_SERIOUS ?? "vi-VN-Chirp3-HD-Sulafat").trim(), rate: 1.0 },
+};
 /** Gemini-TTS: giọng dựng sẵn và lời dặn giọng điệu (viết tiếng Anh cho mô hình hiểu chắc; nội dung vẫn đọc tiếng Việt). */
 const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
   // Lời dặn bằng tiếng Anh, ngắn, theo mẫu tài liệu Google ("Say the following in … way"): dặn bằng tiếng Việt thì Gemini
@@ -36,10 +45,11 @@ const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
 };
 const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
 /** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá Google khi đổi giọng. */
-const USD_PER_M = 16;
+const USD_PER_M: Record<"gemini" | "neural2" | "chirp", number> = { neural2: 16, chirp: 30, gemini: 16 };
 
 const cache = new Map<string, Uint8Array>(); // khóa = chế độ + văn bản, giá trị = mp3
-const daily = new Map<string, number>();  // `${user}|${ngày}` → số ký tự đã đọc
+const daily = new Map<string, number>();
+const used = new Map<string, UsedEngine>(); // khóa cache → giọng thực dùng (Chirp lỗi thì là Neural2)  // `${user}|${ngày}` → số ký tự đã đọc
 
 const ttsKey = () => (process.env.GOOGLE_TTS_KEY ?? "").trim().replace(/^["']|["']$/g, "");
 
@@ -52,7 +62,7 @@ async function synth(text: string, voice: string, languageCode: string, rate: nu
     signal: AbortSignal.timeout(20_000), // Neural2 thường dưới 2 giây
     headers: auth ? { "content-type": "application/json", authorization: `Bearer ${auth.token}`, "x-goog-user-project": auth.project } : { "content-type": "application/json" },
     // văn bản bắt đầu bằng <speak> là SSML (nhấn nhá cho Bố Đời)
-    body: JSON.stringify({ input: text.startsWith("<speak>") ? { ssml: text } : { text }, voice: { languageCode, name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate, pitch } }),
+    body: JSON.stringify({ input: text.startsWith("<speak>") ? { ssml: text } : { text }, voice: { languageCode, name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate, ...(pitch ? { pitch } : {}) } }), // Chirp 3 HD không nhận pitch
   });
   if (!res.ok) throw new Error(`Google TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const { audioContent } = (await res.json()) as { audioContent?: string };
@@ -84,12 +94,13 @@ async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000, at
 }
 
 /** Tạo giọng cho một đoạn (đã làm sạch ở trình duyệt bằng ttsPlan) cho học viên `userId`. */
-export type Engine = "auto" | "gemini" | "neural2";
+export type Engine = "auto" | "gemini" | "neural2" | "chirp";
+export type UsedEngine = "gemini" | "neural2" | "chirp";
 /**
  * `engine`: "auto" (đoạn đầu: thử Gemini, lỗi thì Neural2) hoặc giọng đã chốt cho cả câu trả lời ("gemini" / "neural2"),
  * để các đoạn sau cùng một giọng (trước đây đoạn nào Gemini chậm thì đổi sang Neural2 giữa chừng → hai giọng khác nhau).
  */
-export async function speakForUser(userId: string, text: string, modeIn: string, engineIn: Engine = "auto"): Promise<{ audio?: Uint8Array; error?: string; status?: number; engine?: "gemini" | "neural2" }> {
+export async function speakForUser(userId: string, text: string, modeIn: string, engineIn: Engine = "auto"): Promise<{ audio?: Uint8Array; error?: string; status?: number; engine?: UsedEngine }> {
   const me = { id: userId };
   if (!ttsConfigured()) return { error: "Giọng đọc chưa được cấu hình.", status: 503 };
   const mode: TutorMode = isTutorMode(modeIn) ? modeIn : "serious";
@@ -99,18 +110,30 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
 
   const key = `${mode}|${engineIn}|${chunk}`;
   const hit = cache.get(key);
-  if (hit) return { audio: hit, engine: engineIn === "neural2" ? "neural2" : "gemini" };
+  const hitEngine = used.get(key);
+  if (hit) return { audio: hit, engine: hitEngine ?? (engineIn === "auto" ? "gemini" : engineIn) };
 
   const day = new Date().toISOString().slice(0, 10), dk = `${me.id}|${day}`;
   if ((daily.get(dk) ?? 0) + chars > DAILY_CHARS) return { error: "Hôm nay bạn đã nghe đọc nhiều lần, hãy đọc chữ hoặc quay lại vào ngày mai.", status: 429 };
 
   const v = VOICES[mode];
-  let engine: "gemini" | "neural2" = engineIn === "neural2" ? "neural2" : "gemini";
+  let engine: UsedEngine = engineIn === "auto" ? "gemini" : engineIn;
   const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
   const t0 = Date.now();
   try {
     let parts: Uint8Array[];
     if (engine === "neural2") parts = await neural();
+    else if (engine === "chirp") {
+      const c = CHIRP[mode];
+      try {
+        parts = await Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, c.name(), "vi-VN", c.rate, 0)));
+      } catch (e) {
+        // chưa có giọng / chưa được phép: dùng Neural2 (trình duyệt sẽ đọc cả câu bằng Neural2 cho một giọng)
+        console.error("chirp tts failed, dùng Neural2:", e);
+        engine = "neural2";
+        parts = await neural();
+      }
+    }
     else if (engineIn === "gemini") {
       // giọng đã chốt là Gemini: thử lại một lần thay vì đổi giọng
       try { parts = [await synthGemini(chunk, mode, 40_000)]; } catch { parts = [await synthGemini(chunk, mode, 40_000)]; }
@@ -127,10 +150,11 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
     // các đoạn MP3 cùng định dạng nối liền được thành một tệp
     const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let off = 0; for (const p of parts) { all.set(p, off); off += p.length; }
-    if (cache.size > 200) cache.clear();
+    if (cache.size > 200) { cache.clear(); used.clear(); }
     cache.set(key, all);
+    used.set(key, engine);
     daily.set(dk, (daily.get(dk) ?? 0) + chars);
-    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${engine === "gemini" ? "Gemini" : "Neural2"}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M) / 1e6).toFixed(4)), estimated: true });
+    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${engine === "gemini" ? "Gemini" : engine === "chirp" ? "Chirp 3 HD" : "Neural2"}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M[engine]) / 1e6).toFixed(4)), estimated: true });
     return { audio: all, engine };
   } catch (e) {
     console.error("tts failed:", e);

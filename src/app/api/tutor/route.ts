@@ -5,7 +5,8 @@ import { logTutorSpend, prepareAsk, refundTurn, type ChatMsg } from "@/lib/tutor
 /**
  * Ngưu AI trả lời CHẢY: chữ gửi về ngay khi Claude viết (học viên thấy chữ sau 1–2 giây thay vì chờ 10–15 giây),
  * giọng đọc bắt đầu từ câu đầu tiên. Route riêng (không phải Server Action) để trả về luồng dữ liệu.
- * Định dạng: các đoạn chữ nối tiếp, cuối cùng là ký tự \u0000 + JSON { left, limit, mode, calmed, reaction } hoặc { error }.
+ * Định dạng: các đoạn chữ nối tiếp, cuối cùng là ký tự \u0000 + JSON { left, limit, mode, calmed, reaction, cut } hoặc { error }
+ * (cut = bị cắt vì chạm giới hạn độ dài, câu cuối dở dang).
  * Phần JSON gửi NGAY khi Claude viết xong; ghi sổ chi phí làm sau đó (trình duyệt không phải chờ để đọc câu cuối).
  * Lỗi trước khi bắt đầu (hết lượt, chưa đăng nhập…) trả JSON { error } với mã lỗi.
  */
@@ -34,14 +35,17 @@ export async function POST(req: Request) {
         }
         return s.finalMessage();
       };
+      let stop: string | null = null;
       try {
         const final = await run(p.system);
+        stop = final.stop_reason;
         log(p.mode, final.usage);
         if (!text.trim()) {
           // trả về rỗng (thường là mô hình từ chối giọng cà khịa với câu hỏi này): ghi lý do, hỏi lại một lần ở chế độ nghiêm túc
           console.warn("tutor empty reply:", final.stop_reason, JSON.stringify(final.content.map((c) => c.type)), p.mode);
           const f2 = await run(p.fallbackSystem);
           log("serious", f2.usage);
+          stop = f2.stop_reason;
           if (!text.trim()) console.warn("tutor empty reply again:", f2.stop_reason);
         }
         if (!text.trim()) {
@@ -50,7 +54,7 @@ export async function POST(req: Request) {
           controller.enqueue(enc.encode("\u0000" + JSON.stringify({ error: "Ngưu AI chưa trả lời được câu này, bạn thử hỏi theo cách khác nhé (lượt này không bị tính).", left: p.left + 1, limit: p.limit })));
           return;
         }
-        controller.enqueue(enc.encode("\u0000" + JSON.stringify({ left: p.left, limit: p.limit, mode: p.mode, calmed: p.care, reaction: p.reaction() })));
+        controller.enqueue(enc.encode("\u0000" + JSON.stringify({ left: p.left, limit: p.limit, mode: p.mode, calmed: p.care, reaction: p.reaction(), cut: stop === "max_tokens" })));
       } catch (e) {
         console.error("tutor stream failed:", e, String(e).includes("401") ? `khóa: ${keyHint()}` : "");
         if (!text.trim()) await refundTurn(userId); // chưa trả lời được chữ nào thì trả lại lượt

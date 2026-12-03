@@ -7,6 +7,13 @@ import { NguuAvatar, type NguuReaction, type NguuState } from "./NguuAvatar";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { Icon } from "./Icon";
 import { useListen } from "./useListen";
+import type { Voice } from "./useSpeech";
+
+const VOICES: Record<Voice, { icon: string; name: string; desc: string; next: Voice }> = {
+  fast: { icon: "⚡", name: "Nhanh", desc: "Giọng nhanh: đọc liền mạch", next: "natural" },
+  natural: { icon: "✨", name: "Tự nhiên", desc: "Giọng tự nhiên (Chirp 3 HD): có cảm xúc, vẫn nhanh", next: "expressive" },
+  expressive: { icon: "🎭", name: "Diễn", desc: "Giọng diễn (Gemini): xéo xắt nhất nhưng có lúc ngập ngừng", next: "fast" },
+};
 
 const RATES = [1, 1.25, 1.5];
 
@@ -18,7 +25,7 @@ const RATES = [1, 1.25, 1.5];
 export function NguuCall(p: {
   mode: TutorMode; state: NguuState; reaction: NguuReaction | null; speaking: boolean; loading: boolean; pending: boolean;
   caption: string; lastReply: string; error: string; out: boolean; left: number | null; limit: number | null;
-  rate: number; setRate: (r: number) => void; voice: "fast" | "expressive"; setVoice: (v: "fast" | "expressive") => void; onSend: (text: string) => void; onStop: () => void; onClose: () => void;
+  rate: number; setRate: (r: number) => void; voice: Voice; setVoice: (v: Voice) => void; onSend: (text: string) => void; onStop: () => void; onClose: () => void;
   msgs: { role: "user" | "assistant"; content: string }[];
 }) {
   const mic = useListen();
@@ -146,9 +153,9 @@ export function NguuCall(p: {
           </form>
         )}
         <div className="flex items-center gap-5">
-          <button type="button" onClick={() => p.setVoice(p.voice === "fast" ? "expressive" : "fast")} aria-label={p.voice === "fast" ? "Giọng nhanh, bấm để đổi sang giọng diễn" : "Giọng diễn, bấm để đổi sang giọng nhanh"}
-            title={p.voice === "fast" ? "Giọng nhanh: đọc liền mạch" : "Giọng diễn: xéo xắt hơn nhưng có lúc ngập ngừng"}
-            className="grid h-12 min-w-12 place-items-center rounded-full bg-white/15 px-2 text-[11px] font-extrabold leading-tight hover:bg-white/25"><span>{p.voice === "fast" ? "⚡" : "🎭"}<br />{p.voice === "fast" ? "Nhanh" : "Diễn"}</span></button>
+          <button type="button" onClick={() => p.setVoice(VOICES[p.voice].next)} aria-label={`${VOICES[p.voice].desc}. Bấm để đổi sang giọng ${VOICES[VOICES[p.voice].next].name}`}
+            title={VOICES[p.voice].desc}
+            className="grid h-12 min-w-12 place-items-center rounded-full bg-white/15 px-2 text-[11px] font-extrabold leading-tight hover:bg-white/25"><span>{VOICES[p.voice].icon}<br />{VOICES[p.voice].name}</span></button>
           <button type="button" onClick={() => p.setRate(RATES[(RATES.indexOf(p.rate) + 1) % RATES.length] ?? 1.25)} aria-label={`Tốc độ đọc ${p.rate}×, bấm để đổi`} className="grid h-12 w-12 place-items-center rounded-full bg-white/15 text-sm font-extrabold hover:bg-white/25">{p.rate}×</button>
           <button type="button" onClick={talk} disabled={p.out || !mic.supported} aria-pressed={mic.listening} aria-label={mic.listening ? "Dừng nghe" : "Bấm để nói câu hỏi"}
             className={`grid h-20 w-20 place-items-center rounded-full shadow-2xl transition disabled:opacity-40 ${mic.listening ? "scale-110 bg-emerald-500" : roast ? "bg-red-500 hover:bg-red-400" : "bg-sky-500 hover:bg-sky-400"}`}>

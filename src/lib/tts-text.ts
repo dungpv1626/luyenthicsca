@@ -152,6 +152,14 @@ export function nextChunk(sents: string[], from: number, o: { first: boolean; hu
   return o.first || o.hungry || o.done || full || text.length >= o.min ? { text, to } : null;
 }
 
+/** Bỏ câu cuối dở dang (câu trả lời bị cắt giữa chừng vì chạm giới hạn độ dài); không còn câu trọn vẹn nào thì giữ nguyên. */
+export function dropUnfinished(text: string): string {
+  const t = text.trimEnd();
+  if (/[.!?…)\]$*]$/.test(t)) return t;
+  const m = [...t.matchAll(/[.!?…](?=\s)/g)].at(-1);
+  return m?.index != null ? t.slice(0, m.index + 1) : t;
+}
+
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const INTERJ = /^(Ơ kìa|Ơ hay|Trời đất ơi|Trời ơi|Trời đất|Hả|Ủa alo|Ủa|Thôi xong|Chấn động|Ê|Này|Nghe cho kỹ này|Rồi)([,!?:…]*)\s*/i;
 

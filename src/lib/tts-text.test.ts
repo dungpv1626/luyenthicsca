@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextChunk, sassySsml, speakable, speechChunks, speechSegments, speechSentences, stripAudioTags, ttsPlan } from "./tts-text.ts";
+import { dropUnfinished, nextChunk, sassySsml, speakable, speechChunks, speechSegments, speechSentences, stripAudioTags, ttsPlan } from "./tts-text.ts";
 
 test("speakable: bỏ Markdown, emoji; đọc công thức bằng chữ", () => {
   const s = speakable("## Lời giải\n**Bước 1:** $x^2 - 5x + 6 = 0$ 🔥\n- Δ = 1");
@@ -67,6 +67,12 @@ test("nextChunk: đoạn đầu cắt ngay; sau đó gom đủ min, chạm max h
   assert.deepEqual(nextChunk(s, 2, { ...o, max: 300, done: true }), { text: "Bước một tính delta. Bước hai kết luận.", to: 4 });
   assert.deepEqual(nextChunk(s, 1, o), { text: "Câu này dễ mà. Bước một tính delta.", to: 3 }, "chạm max thì cắt");
   assert.equal(nextChunk(s, 4, { ...o, done: true }), null);
+});
+
+test("dropUnfinished: bỏ câu cuối bị cắt giữa chữ", () => {
+  assert.equal(dropUnfinished("Đạo hàm là 2x. Giờ tự làm bài tiếp đi, sai là tao cho chăn b"), "Đạo hàm là 2x.");
+  assert.equal(dropUnfinished("Xong rồi. Hiểu chưa?"), "Xong rồi. Hiểu chưa?");
+  assert.equal(dropUnfinished("Chưa có câu nào trọn"), "Chưa có câu nào trọn");
 });
 
 test("sassySsml: thán từ tách nhịp, câu hỏi/cảm thán lên giọng, thoát ký tự XML", () => {

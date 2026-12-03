@@ -11,7 +11,29 @@ import { ttsAvailable } from "@/app/tts-actions";
  * Âm thanh đã đọc được nhớ theo nội dung để nghe lại không phải gọi máy chủ.
  */
 let serverTts: boolean | null = null, checking: Promise<boolean> | null = null;
-const audioCache = new Map<string, string>();
+/** Âm thanh một đoạn: đường dẫn + khoảng lặng ở đầu/cuối (giây) để phát nối liền các đoạn, không ngắt nhịp. */
+type Clip = { src: string; engine: "gemini" | "neural2" | "chirp"; lead: number; tail: number; dur: number };
+const audioCache = new Map<string, Clip>();
+
+/**
+ * Đo khoảng lặng ở đầu và cuối đoạn MP3 (Google thêm sẵn ~0,2–0,5 giây mỗi đầu, cộng lại thành chỗ "ngắt" giữa các đoạn).
+ * Giữ lại một nhịp nghỉ tự nhiên ngắn. Giải mã bằng OfflineAudioContext (không cần người dùng bấm, không phát ra loa).
+ */
+let decoder: OfflineAudioContext | null = null;
+async function silenceOf(blob: Blob): Promise<{ lead: number; tail: number; dur: number }> {
+  try {
+    decoder ??= new OfflineAudioContext(1, 1, 24000);
+    const buf = await decoder.decodeAudioData(await blob.arrayBuffer());
+    const d = buf.getChannelData(0), sr = buf.sampleRate, th = 0.02;
+    let a = 0; while (a < d.length && Math.abs(d[a]) < th) a++;
+    let b = d.length - 1; while (b > a && Math.abs(d[b]) < th) b--;
+    if (a >= b) return { lead: 0, tail: 0, dur: 0 };
+    return { lead: Math.max(0, a / sr - 0.03), tail: Math.max(0, (d.length - 1 - b) / sr - 0.12), dur: buf.duration };
+  } catch { return { lead: 0, tail: 0, dur: 0 }; }
+}
+
+/** Giọng: Nhanh = Neural2 · Tự nhiên = Chirp 3 HD (tự nhiên, nhanh) · Diễn = Gemini-TTS (diễn theo lời dặn, chậm). */
+export type Voice = "fast" | "natural" | "expressive";
 
 export function useSpeech() {
   const [server, setServer] = useState<boolean>(serverTts ?? false);
@@ -25,16 +47,16 @@ export function useSpeech() {
    * Giọng: "fast" = Neural2 (tạo ~1 giây/đoạn, đọc liền mạch, mặc định) | "expressive" = Gemini (xéo xắt, diễn cảm nhưng
    * tạo 8–16 giây/đoạn nên có lúc ngập ngừng). Nhớ theo trình duyệt.
    */
-  const [voice, setVoiceState] = useState<"fast" | "expressive">("fast");
-  const voiceRef = useRef<"fast" | "expressive">("fast");
-  useEffect(() => { try { if (localStorage.getItem("nguu-voice") === "expressive") { setVoiceState("expressive"); voiceRef.current = "expressive"; } } catch {} }, []);
-  const setVoice = useCallback((v: "fast" | "expressive") => { setVoiceState(v); voiceRef.current = v; try { localStorage.setItem("nguu-voice", v); } catch {} }, []);
+  const [voice, setVoiceState] = useState<Voice>("fast");
+  const voiceRef = useRef<Voice>("fast");
+  useEffect(() => { try { const v = localStorage.getItem("nguu-voice"); if (v === "expressive" || v === "natural") { setVoiceState(v); voiceRef.current = v; } } catch {} }, []);
+  const setVoice = useCallback((v: Voice) => { setVoiceState(v); voiceRef.current = v; try { localStorage.setItem("nguu-voice", v); } catch {} }, []);
   const [rate, setRateState] = useState(1.25);
   const rateRef = useRef(1.25);
   useEffect(() => { try { const r = Number(localStorage.getItem("nguu-rate")); if (r >= 0.75 && r <= 2) { setRateState(r); rateRef.current = r; } } catch {} }, []);
-  const setRate = useCallback((r: number) => { setRateState(r); rateRef.current = r; if (audio.current) audio.current.playbackRate = r; try { localStorage.setItem("nguu-rate", String(r)); } catch {} }, []);
+  const setRate = useCallback((r: number) => { setRateState(r); rateRef.current = r; audios.current.forEach((a) => { a.playbackRate = r; }); try { localStorage.setItem("nguu-rate", String(r)); } catch {} }, []);
   const voices = useRef<{ vi?: SpeechSynthesisVoice; zh?: SpeechSynthesisVoice }>({});
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const audios = useRef<HTMLAudioElement[]>([]); // hai trình phát luân phiên: đoạn sau nạp sẵn trong lúc đoạn trước đang đọc
   const run = useRef(0);
 
   useEffect(() => {
@@ -51,7 +73,7 @@ export function useSpeech() {
     };
     pick();
     window.speechSynthesis.addEventListener("voiceschanged", pick);
-    return () => { window.speechSynthesis.removeEventListener("voiceschanged", pick); window.speechSynthesis.cancel(); audio.current?.pause(); };
+    return () => { window.speechSynthesis.removeEventListener("voiceschanged", pick); window.speechSynthesis.cancel(); audios.current.forEach((a) => a.pause()); };
   }, []);
 
   const wakeRef = useRef<(() => void) | null>(null); // đánh thức vòng đọc đang chờ chữ (khi dừng)
@@ -59,7 +81,7 @@ export function useSpeech() {
     run.current++;
     wakeRef.current?.(); wakeRef.current = null;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    audio.current?.pause();
+    audios.current.forEach((a) => a.pause());
     setSpeakingId(null); setLoadingId(null); setCaption("");
   }, []);
 
@@ -86,17 +108,18 @@ export function useSpeech() {
   }, []);
 
   /** Lấy âm thanh một đoạn từ máy chủ qua /api/tts (có nhớ); trả kèm giọng máy chủ đã dùng để chốt cho các đoạn sau. */
-  const fetchChunk = (chunk: string, mode: TutorMode, engine: "auto" | "gemini" | "neural2"): Promise<{ src: string; engine: "gemini" | "neural2" } | null> => {
+  const fetchChunk = (chunk: string, mode: TutorMode, engine: "auto" | "gemini" | "neural2" | "chirp"): Promise<Clip | null> => {
     const key = `${mode}|${engine}|${chunk}`;
     const hit = audioCache.get(key);
-    if (hit) return Promise.resolve({ src: hit, engine: engine === "neural2" ? "neural2" : "gemini" });
+    if (hit) return Promise.resolve(hit);
     return fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: chunk, mode, engine }), signal: AbortSignal.timeout(90_000) })
       .then(async (res) => {
         if (!res.ok) return null;
-        const used = res.headers.get("x-tts-engine") === "neural2" ? "neural2" : "gemini";
-        const src = URL.createObjectURL(await res.blob());
-        audioCache.set(key, src);
-        return { src, engine: used } as const;
+        const h = res.headers.get("x-tts-engine"), used = h === "neural2" || h === "chirp" ? h : "gemini";
+        const blob = await res.blob();
+        const clip: Clip = { src: URL.createObjectURL(blob), engine: used, ...(await silenceOf(blob)) };
+        audioCache.set(key, clip);
+        return clip;
       }).catch(() => null);
   };
 
@@ -109,7 +132,7 @@ export function useSpeech() {
   const speakLive = useCallback((id: number, mode: TutorMode) => {
     stop();
     const my = run.current;
-    const fast = voiceRef.current === "fast";
+    const v = voiceRef.current, fast = v !== "expressive"; // Nhanh và Tự nhiên đều tạo giọng nhanh
     const size = fast ? { min: 100, max: 260 } : { min: 180, max: 360 }; // Gemini chậm theo số lần gọi → đoạn dài hơn
     const MAX_TOTAL = 3000;
     const chunks: string[] = [];
@@ -117,7 +140,7 @@ export function useSpeech() {
     const wake = () => { const w = wakeRef.current; wakeRef.current = null; w?.(); };
     const waitMore = () => new Promise<void>((r) => { wakeRef.current = r; });
 
-    type Got = { src: string; engine: "gemini" | "neural2" } | null;
+    type Got = Clip | null;
     const LIMIT = fast ? 4 : 3;
     const jobs: (Promise<Got> | undefined)[] = [];
     const waiting: { i: number; res: (g: Got) => void }[] = [];
@@ -126,7 +149,7 @@ export function useSpeech() {
       while (active < LIMIT && waiting.length && run.current === my) {
         const { i, res } = waiting.shift()!;
         active++;
-        const eng = fast ? "neural2" : i === 0 ? "auto" : "gemini";
+        const eng = v === "natural" ? "chirp" : fast ? "neural2" : i === 0 ? "auto" : "gemini";
         (async () => {
           let r = await fetchChunk(chunks[i], mode, eng);
           if (!r && i > 0) r = await fetchChunk(chunks[i], mode, eng); // lỗi giữa chừng: thử lại một lần
@@ -169,8 +192,9 @@ export function useSpeech() {
       if (!srv) { while (!ended && run.current === my) await waitMore(); if (run.current === my) speakBrowser(id, full, mode, my); return; }
       setLoadingId(id);
       for (let k = 0; k < chunks.length; k++) schedule(k);
-      let engine0: "gemini" | "neural2" | null = null;
-      const a = audio.current ?? (audio.current = new Audio());
+      let engine0: Clip["engine"] | null = null;
+      while (audios.current.length < 2) audios.current.push(new Audio());
+      const els = audios.current;
       let played = 0;
       for (let i = 0; ; i++) {
         // máy đọc rảnh mà chưa có đoạn kế: cắt ngay những câu đã viết xong thay vì chờ gom đủ đoạn
@@ -196,13 +220,23 @@ export function useSpeech() {
         if (!played) { setLoadingId(null); setSpeakingId(id); }
         setCaption(stripAudioTags(chunks[i]).trim());
         played++;
-        a.src = got.src;
-        a.playbackRate = rateRef.current;
+        // phát nối liền: bỏ khoảng lặng đầu đoạn, chuyển sang đoạn sau ngay khi tới khoảng lặng cuối (không chờ hết tệp)
+        const el = els[i % 2], clip = got;
+        if (el.src !== clip.src) el.src = clip.src;
+        el.currentTime = clip.lead;
+        el.playbackRate = rateRef.current;
         const ok = await new Promise<boolean>((resolve) => {
-          a.onended = () => resolve(true);
-          a.onerror = () => resolve(false);
-          a.play().catch(() => resolve(false));
+          let raf = 0, fin = false;
+          const done = (v: boolean) => { if (fin) return; fin = true; cancelAnimationFrame(raf); el.onended = el.onerror = null; resolve(v); };
+          const stopAt = clip.dur ? clip.dur - clip.tail : Infinity;
+          const tick = () => { if (run.current !== my) return done(false); if (el.currentTime >= stopAt) return done(true); raf = requestAnimationFrame(tick); };
+          el.onended = () => done(true);
+          el.onerror = () => done(false);
+          el.play().then(() => { raf = requestAnimationFrame(tick); }, () => done(false));
+          // nạp sẵn đoạn kế vào trình phát còn lại trong lúc đoạn này đang đọc
+          jobs[i + 1]?.then((n) => { const o = els[(i + 1) % 2]; if (n && run.current === my && o.src !== n.src) { o.src = n.src; o.preload = "auto"; o.load(); } });
         });
+        el.pause();
         if (!ok || run.current !== my) break;
       }
       // đọc xong: giữ câu cuối trong bong bóng (dừng / hỏi câu mới mới xóa)

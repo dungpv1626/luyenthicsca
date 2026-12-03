@@ -114,7 +114,8 @@ export async function prepareAsk(userId: string, messages: ChatMsg[], ctx?: { at
     // màn hình gọi ở chế độ Nghiêm túc dùng model nhỏ, nhanh (ANTHROPIC_FAST_MODEL, mặc định Haiku 5.5); chế độ Bố Đời luôn dùng
     // model chính vì model nhỏ làm mất độ xéo xắt, lời lẽ nhạt (người dùng nhận xét 02/12/2026)
     model: voice && mode !== "roast" ? process.env.ANTHROPIC_FAST_MODEL || "claude-haiku-5-5" : process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-    maxTokens: voice ? 700 : 1500,
+    // khi gọi: dặn trả lời ngắn nhưng chừa đủ chỗ (700 token có lúc cắt cụt câu cuối giữa chữ)
+    maxTokens: voice ? 1200 : 1500,
     // video phản ứng: câu đang xét làm đúng → khen; sai → Bố Đời bó tay / nghiêm túc giảng; hỏi tự do ở Bố Đời → cà khịa (thỉnh thoảng sốc)
     reaction: () => care ? "explain" : correct === true ? "proud" : correct === false ? (mode === "roast" ? "facepalm" : "explain") : mode === "roast" ? (Math.random() < 0.25 ? "shock" : "roast") : "explain",
   };
