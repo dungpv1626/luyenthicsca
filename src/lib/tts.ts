@@ -53,7 +53,7 @@ const OPENAI: Record<TutorMode, { voice: () => string; instructions: string }> =
   roast: {
     voice: () => (process.env.OPENAI_TTS_VOICE_ROAST ?? "ash").trim(),
     instructions: "Language: Vietnamese, native Northern (Hanoi) accent with correct tones; never sound like a foreigner.\n"
-      + "Character: a cocky, smug stand-up comedian playing a know-it-all big brother who is roasting his lazy little brother. This is a PERFORMANCE, not a reading: be loud, theatrical and over the top.\n"
+      + "Character: an insolent, cheeky, smug stand-up comedian playing a know-it-all big brother who thinks he is the king of the universe and is roasting his lazy little brother. Condescending, bratty, unimpressed, a little unhinged and goofy. This is a PERFORMANCE, not a reading: be loud, theatrical and over the top.\n"
       + "Emotion: exaggerated disbelief, mock outrage, smug amusement. Let out a real, audible sigh before complaints, a short scoffing laugh after jokes, and gasp at obvious mistakes.\n"
       + "Delivery: big swings in pitch and volume; stretch interjections like \"Ơ kìaaa\", \"Trời đất ơiii\", \"Hả?\" dramatically; drip sarcasm on rhetorical questions; pause for comedic effect before punchlines.\n"
       + "When explaining the actual lesson: still cocky, but clear and confident. Pacing: fast and punchy.",
