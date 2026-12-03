@@ -35,7 +35,7 @@ const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
   // lẫn lời dặn với nội dung và đọc luôn lời dặn. Nói rõ phát âm tiếng Việt miền Bắc để không đọc theo kiểu tiếng Anh.
   roast: {
     voice: "Fenrir",
-    prompt: "You are a cocky, sarcastic big brother from Hanoi roasting a lazy student. Say the following Vietnamese text in native Northern Vietnamese (Hanoi) pronunciation with correct Vietnamese tones, "
+    prompt: "You are a cocky, insolent, goofy big brother from Hanoi roasting a lazy student. Say the following Vietnamese text in native Northern Vietnamese (Hanoi) pronunciation with correct Vietnamese tones, "
       + "in a mocking, smug, exasperated way: dramatic sighs, scoffs, mock disbelief, punchy comedic timing, fast and clear.",
   },
   serious: {
@@ -66,8 +66,11 @@ const OPENAI: Record<TutorMode, { voice: () => string; instructions: string }> =
   },
 };
 const openaiKey = () => (process.env.OPENAI_API_KEY ?? "").trim();
-/** Giọng "Diễn" đang dùng: OpenAI nếu có khóa, không thì Gemini. */
-const acted = (): "openai" | "gemini" => (openaiKey() ? "openai" : "gemini");
+/**
+ * Giọng "Diễn" đang dùng: mặc định Gemini (diễn hay nhất, chấp nhận chậm hơn; người dùng chọn 03/12/2026 sau khi nghe thử OpenAI).
+ * Đặt biến TTS_ACTED=openai (và có OPENAI_API_KEY) để chuyển sang OpenAI (nhanh ~2 giây/đoạn nhưng ít cảm xúc hơn).
+ */
+const acted = (): "openai" | "gemini" => ((process.env.TTS_ACTED ?? "").trim() === "openai" && openaiKey() ? "openai" : "gemini");
 /** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá khi đổi giọng. OpenAI ≈ 0,015 USD/phút ≈ 900 ký tự. */
 const USD_PER_M: Record<UsedEngine, number> = { neural2: 16, chirp: 30, gemini: 16, openai: 17 };
 const LABEL: Record<UsedEngine, string> = { neural2: "Neural2", chirp: "Chirp 3 HD", gemini: "Gemini", openai: "OpenAI" };
