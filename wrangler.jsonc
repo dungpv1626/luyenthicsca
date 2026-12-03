@@ -15,6 +15,7 @@
   "vars": {
     "NEXT_PUBLIC_SUPABASE_URL": "https://gikncgdtbbqtrqjilqvp.supabase.co",
     "ANTHROPIC_MODEL": "claude-sonnet-5-5",
-    "GITHUB_REPO": "dungpv1626/luyenthicsca"
+    "GITHUB_REPO": "dungpv1626/luyenthicsca",
+    "GOOGLE_CHIRP_ROAST": "vi-VN-Chirp3-HD-Puck"
   }
 }
