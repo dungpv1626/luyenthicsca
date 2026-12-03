@@ -44,12 +44,12 @@ export function useSpeech() {
   const [caption, setCaption] = useState("");
   /** Tốc độ phát (nhớ theo trình duyệt); mặc định 1.25 cho nhanh, Gemini tạo giọng ở tốc độ thường. */
   /**
-   * Giọng: "fast" = Neural2 (tạo ~1 giây/đoạn, đọc liền mạch, mặc định) | "expressive" = Gemini (xéo xắt, diễn cảm nhưng
-   * tạo 8–16 giây/đoạn nên có lúc ngập ngừng). Nhớ theo trình duyệt.
+   * Giọng: "natural" = Chirp 3 HD (mặc định, có cảm xúc mà vẫn nhanh; lỗi thì máy chủ dùng Neural2) | "fast" = Neural2
+   * (tạo ~1 giây/đoạn) | "expressive" = Gemini (xéo xắt, diễn cảm nhưng tạo 8–16 giây/đoạn nên có lúc ngập ngừng). Nhớ theo trình duyệt.
    */
-  const [voice, setVoiceState] = useState<Voice>("fast");
-  const voiceRef = useRef<Voice>("fast");
-  useEffect(() => { try { const v = localStorage.getItem("nguu-voice"); if (v === "expressive" || v === "natural") { setVoiceState(v); voiceRef.current = v; } } catch {} }, []);
+  const [voice, setVoiceState] = useState<Voice>("natural");
+  const voiceRef = useRef<Voice>("natural");
+  useEffect(() => { try { const v = localStorage.getItem("nguu-voice"); if (v === "expressive" || v === "fast") { setVoiceState(v); voiceRef.current = v; } } catch {} }, []);
   const setVoice = useCallback((v: Voice) => { setVoiceState(v); voiceRef.current = v; try { localStorage.setItem("nguu-voice", v); } catch {} }, []);
   const [rate, setRateState] = useState(1.25);
   const rateRef = useRef(1.25);
