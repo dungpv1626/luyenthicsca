@@ -44,8 +44,47 @@ const GEMINI: Record<TutorMode, { voice: string; prompt: string }> = {
   },
 };
 const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts").trim();
-/** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá Google khi đổi giọng. */
-const USD_PER_M: Record<"gemini" | "neural2" | "chirp", number> = { neural2: 16, chirp: 30, gemini: 16 };
+/**
+ * OpenAI gpt-4o-mini-tts ("Diễn" khi có OPENAI_API_KEY): diễn theo lời dặn như Gemini nhưng tạo nhanh hơn nhiều.
+ * Không hiểu ký hiệu [sigh]/[scoffs] (sẽ đọc thành chữ) nên bỏ ký hiệu, giọng điệu nằm trong lời dặn.
+ * Đổi giọng bằng OPENAI_TTS_VOICE_ROAST / OPENAI_TTS_VOICE_SERIOUS, đổi model bằng OPENAI_TTS_MODEL.
+ */
+const OPENAI: Record<TutorMode, { voice: () => string; instructions: string }> = {
+  roast: {
+    voice: () => (process.env.OPENAI_TTS_VOICE_ROAST ?? "ash").trim(),
+    instructions: "Language: Vietnamese. Speak with a native Northern Vietnamese (Hanoi) accent and correct Vietnamese tones; never sound like a foreigner. "
+      + "Voice: a cocky, smug young man, the know-it-all big brother. Tone: sarcastic, mocking, exasperated, roasting a lazy student, with audible sighs, scoffs and mock disbelief at the jokes. "
+      + "When explaining the lesson, stay clear and confident. Pacing: fast, punchy comedic timing.",
+  },
+  serious: {
+    voice: () => (process.env.OPENAI_TTS_VOICE_SERIOUS ?? "coral").trim(),
+    instructions: "Language: Vietnamese. Speak with a native Northern Vietnamese (Hanoi) accent and correct Vietnamese tones; never sound like a foreigner. "
+      + "Voice: a warm, patient young female tutor. Tone: clear, friendly, encouraging. Pacing: natural, slightly brisk.",
+  },
+};
+const openaiKey = () => (process.env.OPENAI_API_KEY ?? "").trim();
+/** Giọng "Diễn" đang dùng: OpenAI nếu có khóa, không thì Gemini. */
+const acted = (): "openai" | "gemini" => (openaiKey() ? "openai" : "gemini");
+/** Giá ước tính sau hạn mức miễn phí (USD / 1 triệu ký tự) để ghi sổ; kiểm tra lại bảng giá khi đổi giọng. OpenAI ≈ 0,015 USD/phút ≈ 900 ký tự. */
+const USD_PER_M: Record<UsedEngine, number> = { neural2: 16, chirp: 30, gemini: 16, openai: 17 };
+const LABEL: Record<UsedEngine, string> = { neural2: "Neural2", chirp: "Chirp 3 HD", gemini: "Gemini", openai: "OpenAI" };
+
+async function synthOpenAI(text: string, mode: TutorMode, attempt = 0): Promise<Uint8Array> {
+  const o = OPENAI[mode];
+  const res = await fetch("https://api.openai.com/v1/audio/speech", {
+    method: "POST",
+    signal: AbortSignal.timeout(30_000),
+    headers: { "content-type": "application/json", authorization: `Bearer ${openaiKey()}` },
+    body: JSON.stringify({ model: (process.env.OPENAI_TTS_MODEL ?? "gpt-4o-mini-tts").trim(), voice: o.voice(), input: stripAudioTags(text).replace(/\s+/g, " ").trim(), instructions: o.instructions, response_format: "mp3" }),
+  });
+  if (res.status === 429 && attempt < 2) {
+    console.warn(`openai tts 429, thử lại lần ${attempt + 1}`);
+    await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    return synthOpenAI(text, mode, attempt + 1);
+  }
+  if (!res.ok) throw new Error(`OpenAI TTS ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
 
 const cache = new Map<string, Uint8Array>(); // khóa = chế độ + văn bản, giá trị = mp3
 const daily = new Map<string, number>();
@@ -94,11 +133,12 @@ async function synthGemini(text: string, mode: TutorMode, timeoutMs = 30_000, at
 }
 
 /** Tạo giọng cho một đoạn (đã làm sạch ở trình duyệt bằng ttsPlan) cho học viên `userId`. */
-export type Engine = "auto" | "gemini" | "neural2" | "chirp";
-export type UsedEngine = "gemini" | "neural2" | "chirp";
+export type Engine = "auto" | "acted" | "gemini" | "neural2" | "chirp";
+export type UsedEngine = "gemini" | "neural2" | "chirp" | "openai";
 /**
- * `engine`: "auto" (đoạn đầu: thử Gemini, lỗi thì Neural2) hoặc giọng đã chốt cho cả câu trả lời ("gemini" / "neural2"),
- * để các đoạn sau cùng một giọng (trước đây đoạn nào Gemini chậm thì đổi sang Neural2 giữa chừng → hai giọng khác nhau).
+ * `engine`: "auto" (đoạn đầu của giọng Diễn: thử OpenAI nếu có khóa, không thì Gemini; lỗi thì Neural2) hoặc giọng đã chốt
+ * cho cả câu trả lời ("acted" = giọng Diễn đang dùng, "neural2", "chirp"), để các đoạn sau cùng một giọng
+ * (trước đây đoạn nào Gemini chậm thì đổi sang Neural2 giữa chừng → hai giọng khác nhau). "gemini" giữ cho trình duyệt cũ, coi như "acted".
  */
 export async function speakForUser(userId: string, text: string, modeIn: string, engineIn: Engine = "auto"): Promise<{ audio?: Uint8Array; error?: string; status?: number; engine?: UsedEngine }> {
   const me = { id: userId };
@@ -111,13 +151,14 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
   const key = `${mode}|${engineIn}|${chunk}`;
   const hit = cache.get(key);
   const hitEngine = used.get(key);
-  if (hit) return { audio: hit, engine: hitEngine ?? (engineIn === "auto" ? "gemini" : engineIn) };
+  if (hit) return { audio: hit, engine: hitEngine ?? (engineIn === "neural2" || engineIn === "chirp" ? engineIn : acted()) };
 
   const day = new Date().toISOString().slice(0, 10), dk = `${me.id}|${day}`;
   if ((daily.get(dk) ?? 0) + chars > DAILY_CHARS) return { error: "Hôm nay bạn đã nghe đọc nhiều lần, hãy đọc chữ hoặc quay lại vào ngày mai.", status: 429 };
 
   const v = VOICES[mode];
-  let engine: UsedEngine = engineIn === "auto" ? "gemini" : engineIn;
+  let engine: UsedEngine = engineIn === "neural2" || engineIn === "chirp" ? engineIn : acted();
+  const locked = engineIn !== "auto"; // giọng đã chốt cho cả câu: lỗi thì thử lại, không đổi giọng
   const neural = () => Promise.all(segments.map((s) => s.lang === "zh" ? synth(s.text, ZH_VOICE, "cmn-CN", 1, 0) : synth(s.text, v.name, "vi-VN", v.rate, v.pitch)));
   const t0 = Date.now();
   try {
@@ -134,14 +175,16 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
         parts = await neural();
       }
     }
-    else if (engineIn === "gemini") {
+    else if (engine === "openai" && locked) {
+      try { parts = [await synthOpenAI(chunk, mode)]; } catch { parts = [await synthOpenAI(chunk, mode)]; }
+    } else if (locked) {
       // giọng đã chốt là Gemini: thử lại một lần thay vì đổi giọng
       try { parts = [await synthGemini(chunk, mode, 40_000)]; } catch { parts = [await synthGemini(chunk, mode, 40_000)]; }
     } else {
       try {
-        parts = [await synthGemini(chunk, mode, 25_000)];
+        parts = [engine === "openai" ? await synthOpenAI(chunk, mode) : await synthGemini(chunk, mode, 25_000)];
       } catch (e) {
-        console.error("gemini tts failed, dùng Neural2 cho cả câu:", e);
+        console.error(`${engine} tts failed, dùng Neural2 cho cả câu:`, e);
         engine = "neural2";
         parts = await neural();
       }
@@ -154,7 +197,7 @@ export async function speakForUser(userId: string, text: string, modeIn: string,
     cache.set(key, all);
     used.set(key, engine);
     daily.set(dk, (daily.get(dk) ?? 0) + chars);
-    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${engine === "gemini" ? "Gemini" : engine === "chirp" ? "Chirp 3 HD" : "Neural2"}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M[engine]) / 1e6).toFixed(4)), estimated: true });
+    await adminDb().from("ai_spend").insert({ label: `Giọng đọc Ngưu AI · ${LABEL[engine]}`, tokens_in: chars, tokens_out: 0, usd: Number(((chars * USD_PER_M[engine]) / 1e6).toFixed(4)), estimated: true });
     return { audio: all, engine };
   } catch (e) {
     console.error("tts failed:", e);

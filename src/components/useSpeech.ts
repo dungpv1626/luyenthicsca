@@ -12,7 +12,7 @@ import { ttsAvailable } from "@/app/tts-actions";
  */
 let serverTts: boolean | null = null, checking: Promise<boolean> | null = null;
 /** Âm thanh một đoạn: đường dẫn + khoảng lặng ở đầu/cuối (giây) để phát nối liền các đoạn, không ngắt nhịp. */
-type Clip = { src: string; engine: "gemini" | "neural2" | "chirp"; lead: number; tail: number; dur: number };
+type Clip = { src: string; engine: "gemini" | "neural2" | "chirp" | "openai"; lead: number; tail: number; dur: number };
 const audioCache = new Map<string, Clip>();
 
 /**
@@ -108,14 +108,14 @@ export function useSpeech() {
   }, []);
 
   /** Lấy âm thanh một đoạn từ máy chủ qua /api/tts (có nhớ); trả kèm giọng máy chủ đã dùng để chốt cho các đoạn sau. */
-  const fetchChunk = (chunk: string, mode: TutorMode, engine: "auto" | "gemini" | "neural2" | "chirp"): Promise<Clip | null> => {
+  const fetchChunk = (chunk: string, mode: TutorMode, engine: "auto" | "acted" | "neural2" | "chirp"): Promise<Clip | null> => {
     const key = `${mode}|${engine}|${chunk}`;
     const hit = audioCache.get(key);
     if (hit) return Promise.resolve(hit);
     return fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: chunk, mode, engine }), signal: AbortSignal.timeout(90_000) })
       .then(async (res) => {
         if (!res.ok) return null;
-        const h = res.headers.get("x-tts-engine"), used = h === "neural2" || h === "chirp" ? h : "gemini";
+        const h = res.headers.get("x-tts-engine"), used = h === "neural2" || h === "chirp" || h === "openai" ? h : "gemini";
         const blob = await res.blob();
         const clip: Clip = { src: URL.createObjectURL(blob), engine: used, ...(await silenceOf(blob)) };
         audioCache.set(key, clip);
@@ -133,7 +133,8 @@ export function useSpeech() {
     stop();
     const my = run.current;
     const v = voiceRef.current, fast = v !== "expressive"; // Nhanh và Tự nhiên đều tạo giọng nhanh
-    const size = fast ? { min: 100, max: 260 } : { min: 180, max: 360 }; // Gemini chậm theo số lần gọi → đoạn dài hơn
+    // Gemini: đoạn đầu chỉ ~1 câu khịa ngắn (tạo nhanh hơn → có tiếng sớm), các đoạn sau dài hơn (ít lần gọi, giọng liền)
+    const size = fast ? { min: 100, max: 260 } : { min: 180, max: 360, firstMax: 80 };
     const MAX_TOTAL = 3000;
     const chunks: string[] = [];
     let used = 0, chars = 0, ended = false, capped = false, hungry = false, full = "", srv: boolean | null = serverTts;
@@ -149,7 +150,7 @@ export function useSpeech() {
       while (active < LIMIT && waiting.length && run.current === my) {
         const { i, res } = waiting.shift()!;
         active++;
-        const eng = v === "natural" ? "chirp" : fast ? "neural2" : i === 0 ? "auto" : "gemini";
+        const eng = v === "natural" ? "chirp" : fast ? "neural2" : i === 0 ? "auto" : "acted"; // Diễn: OpenAI nếu máy chủ có khóa, không thì Gemini
         (async () => {
           let r = await fetchChunk(chunks[i], mode, eng);
           if (!r && i > 0) r = await fetchChunk(chunks[i], mode, eng); // lỗi giữa chừng: thử lại một lần

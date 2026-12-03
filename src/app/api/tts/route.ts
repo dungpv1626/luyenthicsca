@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (!userId) return Response.json({ error: "Vui lòng đăng nhập." }, { status: 401 });
   let body: { text?: unknown; mode?: unknown; engine?: unknown };
   try { body = await req.json(); } catch { return Response.json({ error: "Yêu cầu không hợp lệ." }, { status: 400 }); }
-  const engine: Engine = body.engine === "gemini" || body.engine === "neural2" || body.engine === "chirp" ? body.engine : "auto";
+  const engine: Engine = body.engine === "acted" || body.engine === "gemini" || body.engine === "neural2" || body.engine === "chirp" ? body.engine : "auto";
   // giọng theo chế độ LƯU Ở MÁY CHỦ (Bố Đời = giọng nam), không theo chế độ trình duyệt gửi lên (có lúc trình duyệt mất trạng thái → ra giọng nữ)
   const { mode } = await tutorModeOf(userId);
   const r = await speakForUser(userId, String(body.text ?? ""), mode, engine);

@@ -12,7 +12,7 @@ import type { Voice } from "./useSpeech";
 const VOICES: Record<Voice, { icon: string; name: string; desc: string; next: Voice }> = {
   fast: { icon: "⚡", name: "Nhanh", desc: "Giọng nhanh: đọc liền mạch", next: "natural" },
   natural: { icon: "✨", name: "Tự nhiên", desc: "Giọng tự nhiên (Chirp 3 HD, mặc định): có cảm xúc, vẫn nhanh", next: "expressive" },
-  expressive: { icon: "🎭", name: "Diễn", desc: "Giọng diễn (Gemini): xéo xắt nhất nhưng có lúc ngập ngừng", next: "fast" },
+  expressive: { icon: "🎭", name: "Diễn", desc: "Giọng diễn: xéo xắt nhất, có thể chờ lâu hơn một chút", next: "fast" },
 };
 
 const RATES = [1, 1.25, 1.5];

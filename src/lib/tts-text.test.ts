@@ -67,6 +67,7 @@ test("nextChunk: đoạn đầu cắt ngay; sau đó gom đủ min, chạm max h
   assert.deepEqual(nextChunk(s, 2, { ...o, max: 300, done: true }), { text: "Bước một tính delta. Bước hai kết luận.", to: 4 });
   assert.deepEqual(nextChunk(s, 1, o), { text: "Câu này dễ mà. Bước một tính delta.", to: 3 }, "chạm max thì cắt");
   assert.equal(nextChunk(s, 4, { ...o, done: true }), null);
+  assert.deepEqual(nextChunk(s, 0, { ...o, max: 300, first: true, firstMax: 20 }), { text: "Hả? Câu này dễ mà.", to: 2 }, "đoạn đầu ngắn cho giọng Diễn");
 });
 
 test("dropUnfinished: bỏ câu cuối bị cắt giữa chữ", () => {

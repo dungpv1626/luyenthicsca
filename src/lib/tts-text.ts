@@ -143,9 +143,9 @@ export function speechSentences(md: string, done: boolean, max = 300): string[] 
  * - Đoạn đầu (`first`) hoặc khi máy đọc đang rảnh chờ (`hungry`): cắt ngay những câu đã có, để có tiếng sớm, không im lặng.
  * - Còn lại: gom tới khi đủ `min` ký tự (ít yêu cầu hơn, giọng liền hơn), không quá `max`; xong câu trả lời (`done`) thì cắt hết.
  */
-export function nextChunk(sents: string[], from: number, o: { first: boolean; hungry: boolean; done: boolean; min: number; max: number }): { text: string; to: number } | null {
+export function nextChunk(sents: string[], from: number, o: { first: boolean; hungry: boolean; done: boolean; min: number; max: number; firstMax?: number }): { text: string; to: number } | null {
   if (from >= sents.length) return null;
-  const max = o.first ? Math.min(o.max, 160) : o.max;
+  const max = o.first ? Math.min(o.max, o.firstMax ?? 160) : o.max;
   let text = sents[from], to = from + 1;
   while (to < sents.length && text.length + 1 + sents[to].length <= max) text += " " + sents[to++];
   const full = to < sents.length; // dừng vì chạm max, phía sau còn câu
