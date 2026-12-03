@@ -13,6 +13,8 @@ import { HeroSlides } from "@/components/HeroSlides";
 import { SubjectArt } from "@/components/art/SubjectArt";
 import { JourneyPipeline } from "@/components/JourneyPipeline";
 import { buildJourney } from "@/lib/journey";
+import { NguuShowcase } from "@/components/NguuShowcase";
+import { planDef } from "@/lib/plans";
 
 /** Hành trình ví dụ cho trang chủ: đã đo năng lực và đặt lộ trình, đang vá lỗ hổng chuyên đề (3/6 buổi). */
 const SAMPLE_JOURNEY = buildJourney({
@@ -70,6 +72,10 @@ export default async function Home() {
             <ul className="rise rise-4 mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
               {[`${QUICK_TEST.questions} câu`, `${QUICK_TEST.minutes} phút`, "Báo cáo AI ngay"].map((t) => <li key={t} className="flex items-center gap-1.5"><span className="grid h-5 w-5 place-items-center rounded-full bg-brand text-white"><Icon name="check" className="h-3 w-3" /></span>{t}</li>)}
             </ul>
+            <a href="#nguu-ai" className="rise rise-4 group mt-6 inline-flex items-center gap-2.5 rounded-full border border-white/20 bg-white/10 py-1 pl-1 pr-4 text-sm font-semibold text-white/90 backdrop-blur transition hover:bg-white/20">
+              <img src="/nguu/avatar-sm.webp" alt="" className="h-8 w-8 rounded-full object-cover ring-2 ring-amber-300/80 transition group-hover:rotate-[-8deg]" />
+              Có Ngưu AI kèm học 24/7, kể cả lúc bạn lười 🐮
+            </a>
           </div>
           <div className="rise rise-3 hidden lg:block">{daily ? <DailyQuestion q={daily} /> : null}</div>
         </div>
@@ -136,10 +142,10 @@ export default async function Home() {
             <span className="inline-flex items-center gap-1 text-sm font-bold">Thi thử miễn phí <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" /></span>
           </Link></Reveal>
 
-          <Reveal delay={100} className="md:col-span-2"><Link href="/ai" className="card card-hover group flex h-full flex-col justify-between overflow-hidden !rounded-3xl">
-            <div className="flex items-center gap-2"><span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand to-indigo text-white"><Icon name="sparkles" className="h-5 w-5" /></span><h3 className="font-extrabold text-navy">AI phân tích & Gia sư</h3></div>
-            <div className="space-y-1.5 text-xs"><p className="w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-mist px-3 py-2">Điểm yếu của bạn: <b>Xác suất</b> — sai 4/6 câu tổ hợp.</p><p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-brand px-3 py-2 text-white">Giải thích giúp mình câu 7?</p></div>
-          </Link></Reveal>
+          <Reveal delay={100} className="md:col-span-2"><a href="#nguu-ai" className="card card-hover group flex h-full flex-col justify-between overflow-hidden !rounded-3xl">
+            <div className="flex items-center gap-2.5"><img src="/nguu/avatar-sm.webp" alt="" className="h-10 w-10 rounded-full object-cover ring-2 ring-amber-300/70 transition group-hover:scale-110" /><div><h3 className="font-extrabold text-navy">Ngưu AI · Gia sư & phân tích</h3><p className="text-xs text-muted">Biết điểm yếu của bạn, giảng tới khi hiểu</p></div></div>
+            <div className="space-y-1.5 text-xs"><p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-brand px-3 py-2 text-white">Giải thích giúp em câu 7?</p><p className="w-fit max-w-[90%] rounded-2xl rounded-bl-sm bg-mist px-3 py-2">Lại sai <b>Xác suất</b> à? 4/6 câu rồi đấy. Ngồi im, tao giảng…</p></div>
+          </a></Reveal>
 
           <Reveal delay={160}><Link href="/lo-trinh" className="card card-hover group flex h-full flex-col justify-between !rounded-3xl">
             <h3 className="flex items-center gap-2 font-extrabold text-navy"><Icon name="route" className="h-5 w-5 text-brand-text" />Lộ trình</h3>
@@ -182,24 +188,8 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ===== GIA SƯ AI ===== */}
-      <section className="relative isolate overflow-hidden rounded-3xl border border-brand/15 bg-brand-soft px-5 py-10 sm:rounded-[2rem] sm:px-12 sm:py-14">
-        <div className="grid items-center gap-10 md:grid-cols-2">
-          <Reveal>
-            <p className="eyebrow">AI Tutor</p><h2 className="mt-2 text-navy text-3xl font-extrabold leading-tight sm:text-4xl">Gia sư AI giải thích đến khi bạn hiểu</h2>
-            <ul className="mt-5 space-y-3 text-slate-700">{["Hỏi từng câu ngay trong trang kết quả", "Trả lời bằng ngôn ngữ bạn dùng: Việt, Anh hoặc Trung", "Giải từng bước, nêu rõ vì sao các đáp án còn lại sai"].map((t) => <li key={t} className="flex gap-3"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/20"><Icon name="check" className="h-3 w-3" /></span>{t}</li>)}</ul>
-            <Link href="/gia-su" className="btn mt-7">Hỏi gia sư ngay <Icon name="arrow" className="h-4 w-4" /></Link>
-          </Reveal>
-          <Reveal delay={150}>
-            <div className="card mx-auto max-w-md space-y-3 !rounded-3xl !p-4 sm:!p-5">
-              <div className="flex items-center gap-2 border-b border-slate-200 pb-3"><span className="grid h-8 w-8 place-items-center rounded-full bg-brand-soft text-brand-text"><Icon name="sparkles" className="h-4 w-4" /></span><b className="text-sm">Gia sư AI</b><span className="ml-auto rounded-full bg-mist px-2 py-0.5 text-xs font-bold text-slate-600">Ví dụ</span></div>
-              <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-brand px-3.5 py-2 text-sm">Vì sao x² − 5x + 6 = 0 có tổng hai nghiệm bằng 5?</p>
-              <p className="w-fit max-w-[90%] rounded-2xl rounded-bl-sm bg-mist px-3.5 py-2.5 text-sm leading-relaxed text-ink">Theo định lý Vi-ét, tổng hai nghiệm là x₁ + x₂ = −b/a. Ở đây a = 1, b = −5 nên tổng = 5. Bạn thử tính tích hai nghiệm xem?</p>
-              <p className="caret w-fit rounded-2xl rounded-bl-sm bg-mist px-3.5 py-2 text-sm text-slate-600">Nhập câu hỏi của bạn</p>
-            </div>
-          </Reveal>
-        </div>
-      </section>
+      {/* ===== NGƯU AI ===== */}
+      <Reveal><NguuShowcase freeTurns={planDef("free").tutorPerDay} /></Reveal>
 
       {/* ===== TRƯỜNG ===== */}
       <section className="relative isolate overflow-hidden rounded-3xl border border-slate-200/70 bg-surface px-5 py-10 shadow-[var(--shadow-card)] sm:rounded-[2rem] sm:px-12 sm:py-14">
