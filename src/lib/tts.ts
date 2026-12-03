@@ -52,14 +52,17 @@ const geminiModel = () => (process.env.GOOGLE_TTS_MODEL ?? "gemini-2.5-flash-tts
 const OPENAI: Record<TutorMode, { voice: () => string; instructions: string }> = {
   roast: {
     voice: () => (process.env.OPENAI_TTS_VOICE_ROAST ?? "ash").trim(),
-    instructions: "Language: Vietnamese. Speak with a native Northern Vietnamese (Hanoi) accent and correct Vietnamese tones; never sound like a foreigner. "
-      + "Voice: a cocky, smug young man, the know-it-all big brother. Tone: sarcastic, mocking, exasperated, roasting a lazy student, with audible sighs, scoffs and mock disbelief at the jokes. "
-      + "When explaining the lesson, stay clear and confident. Pacing: fast, punchy comedic timing.",
+    instructions: "Language: Vietnamese, native Northern (Hanoi) accent with correct tones; never sound like a foreigner.\n"
+      + "Character: a cocky, smug stand-up comedian playing a know-it-all big brother who is roasting his lazy little brother. This is a PERFORMANCE, not a reading: be loud, theatrical and over the top.\n"
+      + "Emotion: exaggerated disbelief, mock outrage, smug amusement. Let out a real, audible sigh before complaints, a short scoffing laugh after jokes, and gasp at obvious mistakes.\n"
+      + "Delivery: big swings in pitch and volume; stretch interjections like \"Ơ kìaaa\", \"Trời đất ơiii\", \"Hả?\" dramatically; drip sarcasm on rhetorical questions; pause for comedic effect before punchlines.\n"
+      + "When explaining the actual lesson: still cocky, but clear and confident. Pacing: fast and punchy.",
   },
   serious: {
     voice: () => (process.env.OPENAI_TTS_VOICE_SERIOUS ?? "coral").trim(),
-    instructions: "Language: Vietnamese. Speak with a native Northern Vietnamese (Hanoi) accent and correct Vietnamese tones; never sound like a foreigner. "
-      + "Voice: a warm, patient young female tutor. Tone: clear, friendly, encouraging. Pacing: natural, slightly brisk.",
+    instructions: "Language: Vietnamese, native Northern (Hanoi) accent with correct tones; never sound like a foreigner.\n"
+      + "Character: a warm, upbeat young female tutor who genuinely enjoys teaching. Emotion: lively and expressive, smiling while talking, real enthusiasm when praising, gentle empathy when the student struggles.\n"
+      + "Delivery: natural rises and falls, emphasize key words, short pauses between steps. Pacing: natural, slightly brisk.",
   },
 };
 const openaiKey = () => (process.env.OPENAI_API_KEY ?? "").trim();
