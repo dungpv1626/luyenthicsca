@@ -210,6 +210,10 @@ export function useSpeech() {
         if (i === 0 && got) engine0 = got.engine;
         // đoạn đầu ra Neural2 (Gemini lỗi) mà đoạn này là Gemini: tạo lại bằng Neural2 cho cả câu một giọng
         if (i > 0 && got && engine0 === "neural2" && got.engine !== "neural2") got = await fetchChunk(chunks[i], mode, "neural2");
+        // giọng Diễn (Gemini tạo 8–16 giây/đoạn): chờ thêm đoạn KẾ TIẾP xong rồi mới đọc đoạn này (tối đa 10 giây), để không
+        // bị ngắt giữa hai đoạn; các đoạn được tạo song song nên thường chỉ chờ thêm 1–3 giây
+        const nx = jobs[i + 1];
+        if (!fast && got && got.engine !== "neural2" && nx) await Promise.race([nx, new Promise((r) => setTimeout(r, 10_000))]);
         if (slow) clearTimeout(slow);
         if (waitingShown && run.current === my) setLoadingId(null);
         if (run.current !== my) return;

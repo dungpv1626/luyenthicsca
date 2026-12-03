@@ -65,11 +65,9 @@ export function NguuCall(p: {
   // → chữ Ngưu AI đang viết (hiện dần, tự cuộn xuống, không nhảy câu) → câu đang đọc.
   const [label, bubble] = mic.listening ? ["Bạn đang nói", mic.heard ? `“${mic.heard}”` : "Cứ nói thoải mái, ngừng 2–3 giây là mình gửi"]
     : p.caption ? ["Ngưu AI", p.caption]
-    // chưa có tiếng: chỉ hiện CÂU ĐẦU đang viết (đúng câu sắp được đọc), không hiện cả đoạn rồi nhảy lùi về câu đầu khi bắt đầu đọc
-    : live ? ["Ngưu AI đang trả lời", firstSentence(live)]
-    : p.pending && asked ? ["Bạn hỏi", `“${asked}”`]
-    : p.pending ? ["Ngưu AI", roast ? "Để tao nghĩ đã… câu này mà cũng hỏi" : "Đợi mình nghĩ chút nhé…"]
-    : p.loading && p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
+    // chưa có tiếng: KHÔNG hiện chữ trước (chữ về trước tiếng vài giây trông lệch); giữ câu vừa hỏi, chữ hiện cùng lúc với giọng
+    : (live || p.pending || p.loading) && asked ? ["Bạn hỏi", `“${asked}”`]
+    : live || p.pending || p.loading ? ["Ngưu AI", roast ? "Khoan, để tao lấy hơi đã…" : "Đợi mình chút nhé…"]
     // hết lượt: nói rõ lý do micro bị khóa (trước đây vẫn ghi "Hỏi đi" làm tưởng là lỗi)
     : p.out ? ["Hết lượt hôm nay", roast ? `Hết sạch ${p.limit ?? ""} lượt rồi mày ơi, mai quay lại hỏi tiếp. Muốn hỏi nhiều hơn thì nâng gói.` : `Bạn đã dùng hết ${p.limit ?? ""} lượt hỏi hôm nay. Lượt mới có lúc 0 giờ, hoặc nâng gói để hỏi nhiều hơn.`]
     : p.lastReply ? ["Ngưu AI", firstSentence(p.lastReply)]
