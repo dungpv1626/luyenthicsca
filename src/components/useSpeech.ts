@@ -212,6 +212,13 @@ export function useSpeech() {
         if (i > 0 && got && engine0 === "neural2" && got.engine !== "neural2") got = await fetchChunk(chunks[i], mode, "neural2");
         // giọng Diễn (Gemini tạo 8–16 giây/đoạn): chờ thêm đoạn KẾ TIẾP xong rồi mới đọc đoạn này (tối đa 10 giây), để không
         // bị ngắt giữa hai đoạn; các đoạn được tạo song song nên thường chỉ chờ thêm 1–3 giây
+        // đoạn đầu rất ngắn (đọc ~1 giây) mà lúc nó xong đoạn 2 thường CHƯA được cắt (chữ còn đang về) → trước đây không chờ
+        // và bị ngắt 1–2 giây sau câu đầu. Nay: cắt ngay đoạn 2 từ chữ đã có (hoặc chờ thêm chữ) rồi chờ nó tạo xong.
+        if (!fast && i === 0 && got && got.engine !== "neural2") {
+          while (chunks.length < 2 && !ended && !capped && run.current === my) { hungry = true; plan(); if (chunks.length >= 2) break; await waitMore(); }
+          hungry = false;
+          if (run.current !== my) return;
+        }
         const nx = jobs[i + 1];
         if (!fast && got && got.engine !== "neural2" && nx) await Promise.race([nx, new Promise((r) => setTimeout(r, 10_000))]);
         if (slow) clearTimeout(slow);
