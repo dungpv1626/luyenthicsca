@@ -8,6 +8,7 @@ import { countLimited } from "./practice-limit";
 import type { Access } from "./plans";
 import { classify, topicByKey, zhTrackOf, type ZhTrack } from "./syllabus";
 import { mixFor, pickPractice, poolAccuracy, type Cand } from "./practice-pick";
+import { recordReviews, REVIEW_TITLE } from "./srs-data";
 
 function shuffle<T>(a: T[]): T[] {
   const r = [...a];
@@ -91,7 +92,7 @@ export async function pickQuestions(opts: { subjects?: Subject[]; topic?: string
 }
 
 /**
- * Số câu luyện tập hôm nay (giờ Việt Nam) tính vào hạn mức gói Miễn phí: buổi luyện tự chọn, không tính luyện lại câu sai
+ * Số câu luyện tập hôm nay (giờ Việt Nam) tính vào hạn mức gói Miễn phí: buổi luyện tự chọn, không tính luyện lại câu sai, ôn tập ngắt quãng
  * và nhiệm vụ lộ trình; với Basic chỉ đếm câu thuộc môn chưa mở (xem practice-limit.ts).
  */
 export async function practiceUsedToday(userId: string, access: Access): Promise<number> {
@@ -99,7 +100,7 @@ export async function practiceUsedToday(userId: string, access: Access): Promise
   const db = adminDb();
   const since = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}T00:00:00+07:00`).toISOString();
   const { data } = await db.from("attempts").select("question_ids, title").eq("user_id", userId).eq("kind", "practice")
-    .is("plan_task_id", null).neq("title", WRONG_PRACTICE_TITLE).gte("started_at", since).limit(200);
+    .is("plan_task_id", null).neq("title", WRONG_PRACTICE_TITLE).neq("title", REVIEW_TITLE).gte("started_at", since).limit(200);
   const ids = (data ?? []).flatMap((a) => (a.question_ids ?? []) as string[]);
   if (!ids.length) return 0;
   if (!Object.keys(access.subjects).length) return ids.length; // gói Miễn phí: mọi câu đều tính
@@ -191,6 +192,8 @@ export async function submitAttempt(attemptId: string, userId: string, answers: 
     .update({ answers: clean, time_spent: timeSpent, submitted_at: new Date().toISOString(), score: correct, readiness, breakdown: insufficient ? { ...breakdown, insufficient: true } : breakdown, ai_report, wrong_ids })
     .eq("id", attemptId)
     .is("submitted_at", null);
+  // Lịch ôn tập ngắt quãng: mỗi câu đã trả lời là một lượt ôn (mức nhớ theo đúng/sai và thời gian, xem srs.ts)
+  await recordReviews(userId, attemptId, ordered.filter((q) => clean[q.id] !== undefined).map((q) => ({ id: q.id, correct: clean[q.id] === q.correct_answer, spent: Number(timeSpent?.[q.id]) || null, est: (q as ScoredQuestion & { est_time_sec?: number }).est_time_sec ?? null })));
   // Hoàn thành nhiệm vụ trong lộ trình nếu bài làm bắt đầu từ nhiệm vụ đó
   if (att.plan_task_id) await db.from("plan_tasks").update({ done_at: new Date().toISOString() }).eq("id", att.plan_task_id).eq("user_id", userId).is("done_at", null);
 }

@@ -6,6 +6,7 @@ import { canAccessTest, createAttempt, pickQuestions, practiceUsedToday, startQu
 import { getAccess } from "@/lib/entitlement";
 import { grantPractice, practiceUnlimited } from "@/lib/practice-limit";
 import { SUBJECT_KEYS, type Difficulty, type Subject } from "@/lib/constants";
+import { dueQuestionIds, REVIEW_BATCH, REVIEW_TITLE } from "@/lib/srs-data";
 
 export async function startQuickTestAction() {
   const me = await requireMe("/quick-test");
@@ -50,6 +51,21 @@ export async function startPracticeAction(fd: FormData) {
   }
   if (!ids.length) redirect("/luyen-tap?error=empty");
   const id = await createAttempt({ userId: me.id, kind: "practice", title: wrongMode ? WRONG_PRACTICE_TITLE : "Luyện tập", questionIds: ids, durationSec: ids.length * 90 });
+  redirect(`/thi/${id}`);
+}
+
+/**
+ * Buổi ôn tập ngắt quãng: các câu đến hạn (tối đa REVIEW_BATCH), mở cho mọi gói và không tính vào giới hạn luyện tập
+ * của gói Miễn phí (chỉ ôn lại câu đã gặp). Bài ôn đang dở thì làm tiếp thay vì tạo bài mới.
+ */
+export async function startReviewAction() {
+  const me = await requireMe("/on-tap");
+  const db = adminDb();
+  const { data: open } = await db.from("attempts").select("id, started_at, duration_sec").eq("user_id", me.id).eq("title", REVIEW_TITLE).is("submitted_at", null).order("started_at", { ascending: false }).limit(1);
+  if (open?.[0] && Date.now() < new Date(open[0].started_at).getTime() + open[0].duration_sec * 1000) redirect(`/thi/${open[0].id}`);
+  const ids = await dueQuestionIds(me.id, REVIEW_BATCH);
+  if (!ids.length) redirect("/on-tap?empty=1");
+  const id = await createAttempt({ userId: me.id, kind: "practice", title: REVIEW_TITLE, questionIds: ids, durationSec: ids.length * 90 });
   redirect(`/thi/${id}`);
 }
 

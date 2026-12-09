@@ -187,6 +187,16 @@ Migration `0024_vip_support.sql` (đã chạy). Học viên gói V1/V2 còn hạ
 
 **Migration `0026_profile_avatar.sql` cần chạy** (Supabase SQL Editor): cột `profiles.avatar_url` và Storage bucket `avatars` (công khai, 512 KB, chỉ ảnh). Trang `/tai-khoan` (menu tài khoản → Thông tin cá nhân): đổi họ tên, điện thoại, đối tượng, mục tiêu, ngày thi, ảnh đại diện (thu nhỏ 256×256 WEBP ở trình duyệt, máy chủ tải lên bằng service role). Chưa chạy migration thì vẫn sửa được thông tin, chỉ chưa đổi được ảnh.
 
+## Ôn tập ngắt quãng (FSRS)
+
+**Migration `0027_spaced_review.sql` cần chạy** (Supabase SQL Editor): bảng `review_cards` (mỗi câu học viên đã làm là một thẻ có hạn ôn) và `review_logs` (mỗi lượt ôn). Chưa chạy thì nộp bài vẫn bình thường, chỉ chưa có lịch ôn (trang `/on-tap` báo "đang chuẩn bị").
+
+- Thuật toán FSRS-5, tham số mặc định (`src/lib/srs.ts`, có test): độ bền trí nhớ S và độ khó D cho từng câu; hẹn ôn khi xác suất còn nhớ chạm 90%; tối đa 90 ngày (ôn thi theo kỳ).
+- Không bắt học viên tự chấm như Anki: mức nhớ suy ra lúc nộp bài (`rateAnswer`): sai = Quên, đúng nhưng quá 1,5× `est_time_sec` = Khó, đúng dưới 0,5× = Dễ, còn lại = Được. Mọi loại bài đều ghi (thi thử, luyện tập, lộ trình, ôn tập); mỗi câu tính một lần mỗi ngày (giờ Việt Nam). Ghi lỗi thì chỉ ghi nhật ký, không làm hỏng việc nộp bài (`recordReviews` trong `src/lib/srs-data.ts`).
+- `/on-tap`: số câu đến hạn, chuỗi ngày ôn, biểu đồ 7 ngày tới; buổi ôn tối đa 20 câu (bài `practice` tiêu đề "Ôn tập ngắt quãng"). Mở cho mọi gói, không tính vào giới hạn 20 câu Dễ/ngày của gói Miễn phí. Thẻ "Ôn tập hôm nay" ở Tổng quan, liên kết ở `/luyen-tap`.
+- Học viên cũ: `node --env-file=.env.local scripts/backfill-srs.mjs --dry` rồi bỏ `--dry` để dựng lịch ôn từ lịch sử làm bài (chỉ cho học viên chưa có thẻ; chạy lại không trùng).
+- Giai đoạn sau: nhiệm vụ "Ôn câu đến hạn" trong lộ trình, Ngưu AI nhắc câu đến hạn, chọn tỷ lệ muốn nhớ, tối ưu tham số theo `review_logs`, thẻ ghi nhớ từ vựng/công thức.
+
 ## Chính sách và tờ khai Bộ Công Thương
 
 - 9 văn bản gốc: `Chinh_sach_rieng/*.docx`; nội dung trên website: `src/content/policies.ts`, trang dùng chung `src/components/PolicyPage.tsx`, mỗi văn bản một đường dẫn:

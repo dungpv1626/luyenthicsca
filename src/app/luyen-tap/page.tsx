@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireMe } from "@/lib/auth";
 import { SubmitButton } from "@/components/SubmitButton";
 import { practiceUsedToday, wrongQuestionIds } from "@/lib/exam";
+import { dueCount } from "@/lib/srs-data";
 import { getAccess } from "@/lib/entitlement";
 import { FREE_PRACTICE_PER_DAY } from "@/lib/practice-limit";
 import { PLAN_SUBJECTS, planDef } from "@/lib/plans";
@@ -21,7 +22,7 @@ export const metadata = { title: "Luyện tập theo chủ đề" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; subject?: string; module?: string; track?: string }> }) {
   const me = await requireMe("/luyen-tap");
   const { error, subject: qSubject = "", module: qModule = "", track: qTrack = "" } = await searchParams;
-  const [wrong, sk, stats, access] = await Promise.all([wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats(), getAccess(me.id)]);
+  const [wrong, sk, stats, access, due] = await Promise.all([wrongQuestionIds(me.id), getSkillProfile(me.id), topicStats(), getAccess(me.id), dueCount(me.id)]);
   // môn luyện không giới hạn: Premium/VIP mọi môn, Basic các môn đã chọn; còn lại 20 câu Dễ/ngày
   const unlocked: string[] = access.fullUntil ? [...PLAN_SUBJECTS] : PLAN_SUBJECTS.filter((s) => access.subjects[s]);
   const limited = unlocked.length < PLAN_SUBJECTS.length;
@@ -58,6 +59,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <input type="hidden" name="mode" value="wrong" /><input type="hidden" name="count" value="20" />
           <div><span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-white"><Icon name="pencil" /></span><h2 className="mt-3 text-lg font-bold">Câu đã sai</h2><p className="mt-1 text-sm text-slate-600">{wrong.length ? `Bạn có ${wrong.length} câu từng làm sai. Làm lại để biến chỗ hổng thành điểm mạnh.` : "Chưa có câu sai nào. Hãy làm một bài thi để bắt đầu."}</p></div>
           <SubmitButton disabled={!wrong.length} className="btn w-full" pendingText="Đang chọn câu hỏi…">Luyện lại tối đa 20 câu</SubmitButton>
+          <Link href="/on-tap" className="-mt-1 text-center text-sm font-semibold text-brand-text hover:underline">{due ? `🔁 ${due} câu đến hạn ôn tập ngắt quãng →` : "🔁 Lịch ôn tập ngắt quãng →"}</Link>
         </form>
       </div>
       </section>
