@@ -197,6 +197,14 @@ Migration `0024_vip_support.sql` (đã chạy). Học viên gói V1/V2 còn hạ
 - Học viên cũ: `node --env-file=.env.local scripts/backfill-srs.mjs --dry` rồi bỏ `--dry` để dựng lịch ôn từ lịch sử làm bài (chỉ cho học viên chưa có thẻ; chạy lại không trùng).
 - Giai đoạn sau: nhiệm vụ "Ôn câu đến hạn" trong lộ trình, Ngưu AI nhắc câu đến hạn, chọn tỷ lệ muốn nhớ, tối ưu tham số theo `review_logs`, thẻ ghi nhớ từ vựng/công thức.
 
+## Thẻ ghi nhớ (flashcard kiểu Anki)
+
+**Migration `0028_flashcards.sql` cần chạy**: bảng `flashcards` (nội dung thẻ), `flashcard_state` (lịch ôn FSRS từng học viên), `flashcard_logs` (mỗi lần tự chấm). Chưa chạy thì `/the-ghi-nho` báo "đang chuẩn bị".
+
+- Bộ thẻ cố định trong `src/lib/flashcards.ts` (`DECKS`): Từ vựng tiếng Trung khoa học, Từ vựng tiếng Trung xã hội, Công thức Toán, Công thức Vật lý, Công thức và phản ứng Hóa học.
+- Học viên (`/the-ghi-nho`, mọi gói): nhìn mặt trước → Lật (phím Cách) → tự chấm Quên / Khó / Được / Dễ (phím 1–4), dưới mỗi nút hiện khoảng ôn kế tiếp. Lịch ôn dùng chung FSRS (`srs.ts`); thẻ đến hạn trước, tối đa 20 thẻ mới mỗi ngày, 50 thẻ mỗi buổi; bấm Quên thì thẻ quay lại cuối buổi (chỉ lần chấm đầu được tính).
+- Nội dung: AI soạn nháp bằng `node --env-file=.env.local scripts/generate-flashcards.mjs --deck zh_sci --count 60` (`--dry` chỉ in, vẫn gọi AI; `--all` mọi bộ; `--budget-usd`; tính vào trần `AI_TOTAL_CAP_USD`). Thẻ AI vào mục **Chờ duyệt** ở `/admin/the-ghi-nho` (super_admin, content_manager, giáo viên đúng môn), không bao giờ tự duyệt. Nhân viên cũng nhập tay được: mỗi dòng `mặt trước | mặt sau | ghi chú` hoặc dán từ Excel.
+
 ## Chính sách và tờ khai Bộ Công Thương
 
 - 9 văn bản gốc: `Chinh_sach_rieng/*.docx`; nội dung trên website: `src/content/policies.ts`, trang dùng chung `src/components/PolicyPage.tsx`, mỗi văn bản một đường dẫn:

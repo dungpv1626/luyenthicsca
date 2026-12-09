@@ -3,6 +3,7 @@ import { requireStudent } from "@/lib/auth";
 import { PageHeader } from "@/components/Section";
 import { SubmitButton } from "@/components/SubmitButton";
 import { reviewSummary, REVIEW_BATCH } from "@/lib/srs-data";
+import { flashDueCount } from "@/lib/flashcard-data";
 import { DEFAULT_RETENTION } from "@/lib/srs";
 import { startReviewAction } from "../exam-actions";
 
@@ -14,7 +15,7 @@ const EN_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default async function Page({ searchParams }: { searchParams: Promise<{ empty?: string }> }) {
   const me = await requireStudent("/on-tap");
   const { empty } = await searchParams;
-  const s = await reviewSummary(me.id);
+  const [s, flash] = await Promise.all([reviewSummary(me.id), flashDueCount(me.id)]);
   const now = new Date();
   const max = Math.max(1, ...s.week);
   const nextDue = s.nextDue ? new Date(s.nextDue).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "2-digit", month: "2-digit" }) : null;
@@ -73,6 +74,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
               </ul>
               <p className="mt-3 text-xs text-muted">Đang theo dõi {s.total} câu bạn đã làm.</p>
             </section>
+          </div>
+          <div>
+            <Link href="/the-ghi-nho" className="card card-hover flex flex-wrap items-center justify-between gap-3">
+              <span><b className="text-navy">🃏 Thẻ ghi nhớ</b><span className="block text-sm text-slate-600">Học thuộc từ vựng tiếng Trung chuyên ngành và công thức Toán, Lý, Hóa bằng thẻ lật.{flash > 0 && ` ${flash} thẻ đến hạn.`}</span></span>
+              <span className="btn-outline">Mở thẻ ghi nhớ</span>
+            </Link>
           </div>
         </>
       )}

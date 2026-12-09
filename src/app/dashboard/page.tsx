@@ -12,6 +12,7 @@ import { SubjectBars } from "@/components/SkillBars";
 import { Icon } from "@/components/Icon";
 import { toggleTaskAction, startTaskAction } from "../plan-actions";
 import { reviewSummary } from "@/lib/srs-data";
+import { flashDueCount } from "@/lib/flashcard-data";
 
 export const metadata = { title: "Dashboard" };
 
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const { pw } = await searchParams;
   const db = adminDb();
   const today = todayVN();
-  const rvP = reviewSummary(me.id); // chạy song song với các truy vấn dưới
+  const rvP = Promise.all([reviewSummary(me.id), flashDueCount(me.id)]); // chạy song song với các truy vấn dưới
   const [{ data: prof }, sk, { data: open }, { data: plan }, { data: recent }, journey] = await Promise.all([
     db.from("profiles").select("target, exam_date").eq("id", me.id).single(),
     getSkillProfile(me.id),
@@ -29,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     db.from("attempts").select("id, title, readiness, submitted_at, breakdown").eq("user_id", me.id).not("submitted_at", "is", null).order("submitted_at", { ascending: false }).limit(5),
     getJourney(me.id),
   ]);
-  const rv = await rvP;
+  const [rv, flash] = await rvP;
   const { data: tasks } = plan ? await db.from("plan_tasks").select("*").eq("plan_id", plan.id).lte("due_date", today).order("due_date").limit(40) : { data: [] };
   const todo = (tasks ?? []).filter((t) => !t.done_at && t.due_date <= today);
   const gap = plan && sk.latestReadiness !== null ? plan.target_readiness - sk.latestReadiness : null;
@@ -105,7 +106,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <section className={`card flex flex-wrap items-center justify-between gap-3 ${rv.due ? "!border-brand/30 bg-gradient-to-br from-brand-soft/60 to-surface" : ""}`} aria-labelledby="on-tap">
           <div className="min-w-0">
             <h2 id="on-tap" className="font-bold">Ôn tập hôm nay {rv.streak > 0 && <span className="ml-1 rounded-full bg-warning-bg px-2 py-0.5 text-xs font-bold text-amber-800">🔥 {rv.streak} ngày liên tục</span>}</h2>
-            <p className="text-sm text-slate-600">{rv.due ? `${rv.due} câu đến hạn ôn, đúng lúc bạn sắp quên.` : "Đã ôn hết câu đến hạn hôm nay."}</p>
+            <p className="text-sm text-slate-600">{rv.due ? `${rv.due} câu đến hạn ôn, đúng lúc bạn sắp quên.` : "Đã ôn hết câu đến hạn hôm nay."}{flash > 0 && <> · <Link href="/the-ghi-nho" className="font-semibold text-brand-text hover:underline">🃏 {flash} thẻ ghi nhớ đến hạn</Link></>}</p>
           </div>
           <Link href="/on-tap" className={rv.due ? "btn" : "btn-outline"}>{rv.due ? "Ôn ngay" : "Xem lịch ôn"}</Link>
         </section>
